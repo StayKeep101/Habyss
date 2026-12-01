@@ -121,6 +121,17 @@ pub fn counts(c: &Connection) -> Result<(i64, i64)> {
     Ok((p, r))
 }
 
+/// Removals the account has had for `KEEP_REMOVALS_DAYS` leave this Mac (audit round 2, R3; same rule as the phone's
+/// lib/tombstones.ts). A removed row stays as `deleted=1` until the account has it (`synced=1`); every read skips it, and
+/// the account keeps its own record, so after 90 days the local row only takes space. Returns how many rows went.
+pub const KEEP_REMOVALS_DAYS: i64 = 90;
+pub fn prune_removals(c: &Connection, now: chrono::DateTime<chrono::Utc>) -> Result<usize> {
+    let cutoff = (now - chrono::Duration::days(KEEP_REMOVALS_DAYS)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let mut n = 0;
+    for t in Table::ALL { n += c.execute(&format!("DELETE FROM {} WHERE deleted=1 AND synced=1 AND updated_at < ?1", t.local()), [&cutoff])?; }
+    Ok(n)
+}
+
 /// A desktop edit: stamps the row as this user's, unsent and not refused. A friend's shared habit is read-only.
 pub fn save_local(c: &Connection, t: Table, mut row: Value, user_id: &str, now: &str) -> Result<()> {
     let id = row.get("id").and_then(Value::as_str).ok_or("row needs an id")?.to_string();
@@ -174,6 +185,21 @@ mod tests {
 
     fn store() -> Store { Store::open(Path::new(":memory:")).unwrap() }
     fn get(c: &Connection, t: Table, id: &str) -> Value { select(c, t, &format!("WHERE id='{id}'")).unwrap().remove(0) }
+
+    #[test]
+    fn removals_the_account_has_had_for_90_days_leave() {
+        let s = store();
+        let now = chrono::DateTime::parse_from_rfc3339("2026-12-01T12:00:00Z").unwrap().with_timezone(&chrono::Utc);
+        let row = |id: &str, at: &str, deleted: i64| { let mut r = task_to_local(&json!({"id": id, "title": id, "updated_at": at})); r["deleted"] = json!(deleted); r["synced"] = json!((id != "old_unsent") as i64); r };
+        for (id, at, deleted) in [("old_gone", "2026-08-01T00:00:00.000Z", 1), ("recent_gone", "2026-11-01T00:00:00.000Z", 1), ("old_live", "2026-01-01T00:00:00.000Z", 0), ("old_unsent", "2026-01-01T00:00:00.000Z", 1)] {
+            write_local(&s.conn, Table::Tasks, &row(id, at, deleted), &[]).unwrap();
+        }
+        assert_eq!(prune_removals(&s.conn, now).unwrap(), 1);
+        let mut left: Vec<String> = select(&s.conn, Table::Tasks, "").unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect();
+        left.sort();
+        assert_eq!(left, ["old_live", "old_unsent", "recent_gone"]);
+        assert_eq!(prune_removals(&s.conn, now).unwrap(), 0);
+    }
 
     #[test]
     fn incoming_row_never_overwrites_unsent_edit() {

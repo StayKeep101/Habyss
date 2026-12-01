@@ -110,9 +110,19 @@ fn read_status(c: &Connection, state: &str, error: Option<String>, credentials: 
     Ok(SyncStatus { state: state.into(), account, email, last_sync, pending, refused, error })
 }
 
+static PRUNED_ON: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+/// Old removals are cleared at most once a day per app session, after a sync that went through.
+pub(crate) fn prune_due(last: &std::sync::Mutex<String>, now: chrono::DateTime<chrono::Utc>) -> bool {
+    let day = now.format("%Y-%m-%d").to_string();
+    match last.lock() { Ok(mut d) if *d != day => { *d = day; true } _ => false }
+}
+
 /// One sync pass, then the status it leaves, which is also stored on `cloud`, and whether a saved sign-in is waiting to be restored.
 pub(crate) async fn pass(db: &impl Db, cloud: &Cloud) -> (SyncStatus, SyncReport, bool) {
     let report = run_sync(db, &cloud.client, &cloud.auth).await;
+    if report.ok && prune_due(&PRUNED_ON, chrono::Utc::now()) {
+        if let Err(e) = db.with(|c| mirror::prune_removals(c, chrono::Utc::now())) { eprintln!("[sync] could not clear old removals: {e}"); }
+    }
     let signed_in = cloud.auth.user_id().await.is_some();
     let credentials = signed_in || cloud.auth.has_saved_token();
     let state = state_after(report.error.as_deref(), signed_in, !signed_in && credentials);
@@ -247,6 +257,13 @@ mod tests {
         assert_eq!(p.wait(0), Some(30_000));
         p.finish("error", false, 0);
         assert_eq!(p.wait(0), Some(PERIODIC_MS));
+    }
+    #[test] fn old_removals_are_cleared_once_a_day() {
+        let last = Mutex::new(String::new());
+        let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&chrono::Utc);
+        assert!(prune_due(&last, at("2026-12-01T08:00:00Z")));
+        assert!(!prune_due(&last, at("2026-12-01T20:00:00Z")));
+        assert!(prune_due(&last, at("2026-12-02T00:00:01Z")));
     }
     #[test] fn state_mapping() {
         assert_eq!(state_after(None, true, false), "idle");
