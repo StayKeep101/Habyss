@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+
+/** Whether a task finished at `iso` was finished on or before `day`, by the local calendar (an evening finish is not the next UTC day). */
+export const finishedBy = (iso: string, day: string): boolean => localDateKey(new Date(iso)) <= day;
 import { subscribeToHabits, type Habit } from '@/lib/habitsSQLite';
 import { useData } from '@/hooks/useData';
+import { localDateKey } from '@/lib/habitSchedule';
 import { streakFrom } from '@/lib/dayComplete';
 import { buildDayCard, sameCard, type DayCardData } from '@/lib/dayCard';
 import { FeedService } from '@/lib/feedService';
@@ -71,7 +75,7 @@ export function useDayCardPublisher() {
                 const { getCompletionTicks } = require('@/lib/habitsSQLite') as typeof import('@/lib/habitsSQLite');
                 for (const tick of await getCompletionTicks(1)) if (tick.date === data.today) at.set(tick.habitId, hhmm(tick.at));
             } catch { /* no times, still a card */ }
-            for (const task of data.tasks) if (task.completedAt && task.completedAt.slice(0, 10) <= data.today) at.set(task.id, hhmm(task.completedAt));
+            for (const task of data.tasks) if (task.completedAt && finishedBy(task.completedAt, data.today)) at.set(task.id, hhmm(task.completedAt));
             const tracked = new Map<string, NonNullable<import('@/lib/dayCard').DayCardLine['tracked']>>();
             try {
                 const { getHabitMeasurement } = require('@/lib/habitsSQLite') as typeof import('@/lib/habitsSQLite');
