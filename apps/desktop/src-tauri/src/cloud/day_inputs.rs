@@ -12,9 +12,10 @@ pub fn valid_key(key: &str) -> bool {
     !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_') && rest.is_none_or(|r| !r.is_empty())
 }
 
-/// Every key with its value, removals left out.
+/// Every day setting with its value, removals left out. The phone's personal stores (`store:<name>`, apps/mobile
+/// lib/personalStores.ts) are mirrored here too but are not day settings, so the window is not handed them.
 pub fn live(c: &Connection) -> Result<Map<String, Value>> {
-    let mut q = c.prepare("SELECT key,value FROM cloud_day_inputs WHERE deleted=0 ORDER BY key")?;
+    let mut q = c.prepare("SELECT key,value FROM cloud_day_inputs WHERE deleted=0 AND key NOT LIKE 'store:%' ORDER BY key")?;
     let rows = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
     let mut out = Map::new();
     for row in rows { let (k, v) = row?; out.insert(k, serde_json::from_str(&v).unwrap_or(Value::Null)); }
@@ -67,6 +68,15 @@ mod tests {
     fn keys_follow_the_server_rule() {
         for ok in ["meals", "day_window", "travel:@2@school", "travel:#2026-11-26#E1", "day_memory:2026-11-26"] { assert!(valid_key(ok), "{ok}"); }
         for bad in ["Meals!", "", "meals ", ":x", "day-window", &"a".repeat(201)] { assert!(!valid_key(bad), "{bad}"); }
+    }
+
+    #[test]
+    fn personal_stores_are_mirrored_but_not_handed_to_the_window() {
+        let s = store();
+        write_remote(&s.conn, &json!({"key": "store:habyss_check_ins", "value": "[]", "updated_at": AT, "deleted_at": null})).unwrap();
+        write_remote(&s.conn, &json!({"key": "meals", "value": {"lunch": 1}, "updated_at": AT, "deleted_at": null})).unwrap();
+        assert_eq!(live(&s.conn).unwrap().keys().collect::<Vec<_>>(), vec!["meals"]);
+        assert!(valid_key("store:focus_session_1764000000000"));
     }
 
     #[test]
