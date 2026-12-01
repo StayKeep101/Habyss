@@ -24,6 +24,8 @@ type Stores = Partial<Record<string, string>>;
 const PAGE = 500;
 const sentKey = (userId: string) => `day_inputs_sent_${userId}`;
 const cursorKey = (userId: string) => `day_inputs_cursor_${userId}`;
+/** Where this device got to in the account's day settings (read by cloudSync to ask sync_pull for them too). */
+export const dayInputsCursorKey = cursorKey;
 /** Calendar slots this phone publishes for the desktop, by day (lib/calendarEvents.ts publishEvents). */
 export const PUBLISHED_EVENTS_KEY = 'habyss_published_events';
 
@@ -67,8 +69,12 @@ export function markDayInputsDirty(_store: string): void {
     }, 1500);
 }
 
-/** Returns how many settings went up and came down. Never throws: the day still works here. */
-export async function syncDayInputs(sb: any, userId: string): Promise<{ sent: number; received: number }> {
+/**
+ * Returns how many settings went up and came down. Never throws: the day still works here.
+ * `firstPage`: the changes already fetched with every other table in one request (cloudSync, sync_pull), used instead of
+ * asking again; more pages are still read here.
+ */
+export async function syncDayInputs(sb: any, userId: string, firstPage: Remote[] | null = null): Promise<{ sent: number; received: number }> {
     try {
         // No record of what the account had: this device's first sync for the account.
         const first = (await AsyncStorage.getItem(sentKey(userId))) === null;
@@ -82,9 +88,16 @@ export async function syncDayInputs(sb: any, userId: string): Promise<{ sent: nu
         const merged: DayInputRows = { ...local };
         let received = 0;
         for (;;) {
-            let query = sb.from('day_inputs').select('key, value, updated_at, deleted_at').eq('user_id', userId);
-            if (cursor) query = query.gt('updated_at', cursor);
-            const { data, error } = await query.order('updated_at', { ascending: true }).limit(PAGE);
+            let page = firstPage;
+            firstPage = null;
+            if (!page) {
+                let query = sb.from('day_inputs').select('key, value, updated_at, deleted_at').eq('user_id', userId);
+                if (cursor) query = query.gt('updated_at', cursor);
+                const { data, error } = await query.order('updated_at', { ascending: true }).limit(PAGE);
+                if (error) throw error;
+                page = (data ?? []) as Remote[];
+            }
+            const data = page, error = null;
             if (error) throw error;
             const rows = (data ?? []) as Remote[];
             for (const row of rows) {

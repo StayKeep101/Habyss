@@ -128,7 +128,9 @@ async function runSync(): Promise<SyncReport> {
         // them and to habits, tasks and check-ins arrive live (dayInputsSync.ts watchAccount).
         const days = require('./dayInputsSync') as typeof import('./dayInputsSync');
         await (require('./calendarEvents') as typeof import('./calendarEvents')).publishWeek().catch(() => undefined);
-        await days.syncDayInputs(sb, userId);
+        const fetched = dayInputsPage;
+        dayInputsPage = null;
+        await days.syncDayInputs(sb, userId, fetched);
         if (watchingDays !== userId) { stopWatchingDays?.(); stopWatchingDays = days.watchAccount(sb, userId); watchingDays = userId; }
 
         if (report.downloaded > 0) await announceChanges();
@@ -356,6 +358,9 @@ async function markUploaded(db: any, table: Table, rows: any[]): Promise<number>
 
 let skippedOnDownload = 0;
 
+/** The day settings' first page from the last sync_pull, handed to syncDayInputs so it does not ask again. */
+let dayInputsPage: any[] | null = null;
+
 /** False once this server turns out not to have sync_pull (migration 20261126000300 not applied): table by table, as before. */
 let pullInOne = true;
 
@@ -370,6 +375,9 @@ export async function firstPages(sb: any, userId: string): Promise<Record<string
         const cursor = await AsyncStorage.getItem(tableCursorKey(userId, spec.remote));
         if (cursor) since[spec.remote] = cursor;
     }
+    // The day's settings come in the same request, from their own cursor (lib/dayInputsSync.ts), so only what changed comes.
+    const days = await AsyncStorage.getItem((require('./dayInputsSync') as typeof import('./dayInputsSync')).dayInputsCursorKey(userId));
+    if (days) since.day_inputs = days;
     const { data, error } = await sb.rpc('sync_pull', { p_since: since, p_limit: PAGE });
     if (error) {
         if (error.code === 'PGRST202' || error.code === '42883') pullInOne = false;
@@ -382,6 +390,7 @@ async function download(db: any, sb: any, userId: string): Promise<number> {
     let written = 0;
     skippedOnDownload = 0;
     const pages = await firstPages(sb, userId).catch(() => null);
+    dayInputsPage = pages && Array.isArray(pages.day_inputs) ? pages.day_inputs : null;
 
     for (const spec of TABLES) {
         if (absentTables.has(spec.remote)) continue;

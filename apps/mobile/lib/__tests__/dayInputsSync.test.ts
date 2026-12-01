@@ -130,4 +130,15 @@ describe('day inputs sync', () => {
         expect([second.sent, third.sent]).toEqual([0, 0]);
         expect(server.rows.filter(r => r.key === 'ended:2026-10-01' && r.deleted_at === null)).toEqual([]);
     });
+
+    it('uses the changes already fetched with every other table instead of asking again (audit #3)', async () => {
+        const server = fakeServer();
+        let selects = 0;
+        const from = server.sb.from;
+        server.sb.from = () => { const t = from(); return { ...t, select: () => { selects++; return t.select(); } }; };
+        const report = await syncDayInputs(server.sb, ME, [row('meals', meals('07:15'))]);
+        expect(selects).toBe(0);
+        expect(report.received).toBe(1);
+        expect((await stored('habyss_meals')).breakfast.time).toBe('07:15');
+    });
 });

@@ -48,7 +48,7 @@ Never pruned: completions and tasks tombstones (`deleted = 1`), done tasks, `foc
 | | Requests |
 |---|---|
 | One idle sync, account already set up (nothing to send or receive) | **5**: `rpc sync_pull` 1, `shared_habits` 1, `shared_tasks` 1, `brain_dump` 1, `day_inputs` 1 |
-| …of which redundant | `day_inputs` (already returned by `sync_pull`) |
+| …after #3 | **4** (`day_inputs` comes in `sync_pull`, from its own cursor, so only changed settings travel) |
 | Before `sync_pull` exists on the server | 7 (3 per-table reads instead of 1) |
 | First sync of an account on a device | **fails** (`no such table: milestones`, see audit #1), so it never completes |
 
