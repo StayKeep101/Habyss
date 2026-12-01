@@ -142,3 +142,63 @@ describe('day inputs sync', () => {
         expect((await stored('habyss_meals')).breakfast.time).toBe('07:15');
     });
 });
+
+/** Audit round 2 (R2): each personal store (settings, Echo, check-ins, focus…) syncs as its own `store:<name>` row. */
+describe('personal stores, one row each', () => {
+    beforeEach(() => AsyncStorage.clear());
+    const keys = (server: { rows: Row[] }) => server.rows.map(r => r.key).filter(k => k.startsWith('store:')).sort();
+
+    it('sends each store as its own row; app_settings without autoReschedule, which has its own row', async () => {
+        const server = fakeServer();
+        await AsyncStorage.multiSet([
+            ['habyss_check_ins', '[{"day":"2026-11-30"}]'], ['app_settings', '{"theme":"x","autoReschedule":true}'],
+            ['focus_session_1764000000000', '{"minutes":25}'],
+            ['habyss_brain_dump', '[]'], ['habyss_personal_backup_owner', ME], ['day_inputs_cursor_x', 'device only'],
+        ]);
+        await syncDayInputs(server.sb, ME);
+        expect(keys(server)).toEqual(['store:app_settings', 'store:focus_session_1764000000000', 'store:habyss_check_ins']);
+        expect(server.rows.find(r => r.key === 'store:app_settings')?.value).toBe('{"theme":"x"}');
+        expect(server.rows.find(r => r.key === 'store:habyss_check_ins')?.value).toBe('[{"day":"2026-11-30"}]');
+        expect(server.rows.find(r => r.key === 'auto_reschedule')?.value).toBe(true);
+    });
+
+    it('a change to one store sends only that row', async () => {
+        const server = fakeServer();
+        await AsyncStorage.multiSet([['habyss_check_ins', '[]'], ['habyss_sleep_log', '[]']]);
+        await syncDayInputs(server.sb, ME);
+        await AsyncStorage.setItem('habyss_sleep_log', '[{"hours":8}]');
+        const report = await syncDayInputs(server.sb, ME);
+        expect(report.sent).toBe(1);
+        expect(server.rows.find(r => r.key === 'store:habyss_sleep_log')?.value).toBe('[{"hours":8}]');
+    });
+
+    it('brings another device’s stores down; app_settings keeps the autoReschedule of its own row', async () => {
+        const server = fakeServer();
+        await AsyncStorage.multiSet([['habyss_sleep_log', '[]'], ['app_settings', '{"theme":"x","autoReschedule":false}']]);
+        await syncDayInputs(server.sb, ME);
+        server.rows.push(row('store:habyss_sleep_log', '[{"hours":7}]', '2026-11-27T00:00:00.000Z'));
+        server.rows.push(row('store:app_settings', '{"theme":"y"}', '2026-11-27T00:00:01.000Z'));
+        const report = await syncDayInputs(server.sb, ME);
+        expect(report.received).toBe(2);
+        expect(await AsyncStorage.getItem('habyss_sleep_log')).toBe('[{"hours":7}]');
+        expect(await stored('app_settings')).toEqual({ theme: 'y', autoReschedule: false });
+    });
+
+    it('a device whose stores never synced takes the account’s, never its own defaults over them', async () => {
+        const server = fakeServer([row('store:habyss_echo_config', '{"voice":"account"}')]);
+        await AsyncStorage.setItem('day_inputs_sent_' + ME, '{}'); // synced day settings before stores synced
+        await AsyncStorage.multiSet([['habyss_echo_config', '{"voice":"default"}'], ['habyss_check_ins', '[1]']]);
+        await syncDayInputs(server.sb, ME);
+        expect(await AsyncStorage.getItem('habyss_echo_config')).toBe('{"voice":"account"}');
+        expect(server.rows.find(r => r.key === 'store:habyss_echo_config')?.value).toBe('{"voice":"account"}');
+        // What the account does not have yet goes up.
+        expect(keys(server)).toEqual(['store:habyss_check_ins', 'store:habyss_echo_config']);
+    });
+
+    it('a store too big for one row is left to the backup document', async () => {
+        const server = fakeServer();
+        await AsyncStorage.multiSet([['habyss_echo_memory', 'x'.repeat(250_000)], ['habyss_check_ins', '[]']]);
+        await syncDayInputs(server.sb, ME);
+        expect(keys(server)).toEqual(['store:habyss_check_ins']);
+    });
+});

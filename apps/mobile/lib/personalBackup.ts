@@ -60,7 +60,7 @@ export interface PersonalDocument {
     measurements?: Measurement[];
 }
 
-const isBackedUp = (key: string) =>
+export const isBackedUp = (key: string) =>
     (BACKED_UP_KEYS as readonly string[]).includes(key) || BACKED_UP_PREFIXES.some(prefix => key.startsWith(prefix));
 
 /** This phone's personal stores and recent partial progress, as one document. */

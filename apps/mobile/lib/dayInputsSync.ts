@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DAY_STORES, rowsFromStores, staleKeys, storesFromRows, type DayInputRows } from './dayInputs';
+import { STORE_PREFIX, applyStoreRows, readPersonalStores, storeRows } from './personalStores';
 
 /**
  * The day's settings between this phone and the account (`day_inputs`, owner
@@ -79,13 +80,17 @@ export async function syncDayInputs(sb: any, userId: string, firstPage: Remote[]
         // No record of what the account had: this device's first sync for the account.
         const first = (await AsyncStorage.getItem(sentKey(userId))) === null;
         const sent = await readJson<Record<string, string>>(sentKey(userId), {});
+        // The personal stores (store:<name>, lib/personalStores.ts) have never synced from this device: like a first
+        // sync, the account's win, so stores this device has held since before never overwrite newer ones.
+        const storesFirst = first || !Object.keys(sent).some(key => key.startsWith(STORE_PREFIX));
         let cursor = await AsyncStorage.getItem(cursorKey(userId));
         const today = todayKey();
 
         // 1. Changed in the account.
         const before = await readStores();
-        const local = rowsFromStores(before, await readJson(PUBLISHED_EVENTS_KEY, {}));
+        const local: DayInputRows = { ...rowsFromStores(before, await readJson(PUBLISHED_EVENTS_KEY, {})), ...storeRows(await readPersonalStores()) };
         const merged: DayInputRows = { ...local };
+        const storesIn: Record<string, unknown> = {};
         let received = 0;
         for (;;) {
             let page = firstPage;
@@ -102,14 +107,15 @@ export async function syncDayInputs(sb: any, userId: string, firstPage: Remote[]
             const rows = (data ?? []) as Remote[];
             for (const row of rows) {
                 // Changed here and not sent yet; a travel time the account has but this phone dropped counts too (a removal to send).
-                const unsent = !first && (row.key in local ? !same(local[row.key], sent[row.key]) : row.key.startsWith('travel:') && row.key in sent);
+                const isStore = row.key.startsWith(STORE_PREFIX);
+                const unsent = !(isStore ? storesFirst : first) && (row.key in local ? !same(local[row.key], sent[row.key]) : row.key.startsWith('travel:') && row.key in sent);
                 if (row.deleted_at) {
                     delete sent[row.key];
                     if (!unsent && row.key.startsWith('travel:') && row.key in merged) { delete merged[row.key]; received++; }
                     continue;
                 }
                 if (unsent) continue;
-                if (!same(merged[row.key], JSON.stringify(row.value))) received++;
+                if (!same(merged[row.key], JSON.stringify(row.value))) { received++; if (isStore) storesIn[row.key] = row.value; }
                 merged[row.key] = row.value;
                 sent[row.key] = JSON.stringify(row.value);
             }
@@ -125,10 +131,12 @@ export async function syncDayInputs(sb: any, userId: string, firstPage: Remote[]
                 await AsyncStorage.multiSet(changed.map(key => [key, next[key]!]));
                 await reloadModules(changed);
             }
+            // After the day settings, so app_settings keeps the autoReschedule its own row just wrote.
+            if (Object.keys(storesIn).length) await applyStoreRows(storesIn);
         }
 
         // 2. Different here.
-        const now = rowsFromStores(await readStores(), await readJson(PUBLISHED_EVENTS_KEY, {}));
+        const now: DayInputRows = { ...rowsFromStores(await readStores(), await readJson(PUBLISHED_EVENTS_KEY, {})), ...storeRows(await readPersonalStores()) };
         // A day older than two weeks is never sent (the one-day stores keep the last day used, often long past):
         // sending it, then removing it as stale, would repeat on every sync.
         const tooOld = new Set(staleKeys(Object.keys(now), today));
