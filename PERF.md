@@ -1,0 +1,62 @@
+# Habyss performance baseline (audit, 2026-11-30)
+
+Every number says where it was measured. **Node** = the app's own data functions on real SQLite (`node:sqlite`) on the
+development Mac (Apple silicon), via `apps/mobile/audit-tests/*.perf.ts`: good for before → after comparisons, not phone
+timings (a phone is typically several times slower). **Export** = `expo export --platform ios` (what an update ships).
+**Device** rows need the iPhone with Instruments and are not measured yet.
+
+Run: `cd apps/mobile && npx jest --testMatch '**/audit-tests/**/*.perf.ts' --coverage=false --runInBand`
+
+## Stress account
+
+200 habits started 2.5 years ago (913 days), each done on ~70% of days → **128 757 check-ins**; 5 000 tasks (80% of past
+ones done). Seeded directly into SQLite (`audit-tests/dataLayer.perf.ts`).
+
+## Speed (Node, median of 5)
+
+| Operation | When it runs | Time |
+|---|---|---|
+| `getHabits()` (read + parse 200 habits) | 36 call sites; every widget/Siri/notification refresh | **1 ms** |
+| History load, 2.5 years (`getLastNDaysCompletions(913)`) | launch, restore, habit deleted, day change | **70 ms** |
+| All tasks incl. done (`getTasks({includeDone:true})`, 5 000) | **every** task change (`tasks_changed` → `dataStore.tasksLoader`) | **16 ms** |
+| Today's completions / tick times | per tick, per Roadmap refresh | < 1 ms |
+| One habit's lifetime stats (`getHabitStats`) | habit page open | 4 ms |
+| Tick round trip (`toggleCompletion` incl. transaction + read-back) | every check-off | ~1 ms |
+
+## RAM (Node heap)
+
+| | |
+|---|---|
+| History (2.5 years) + all 5 000 tasks held in memory | **≈ 9.7 MB** heap |
+
+Device RAM (after launch, peak after every screen, after 10 min, after returning home): **not measured** (Instruments).
+
+## Storage
+
+| | |
+|---|---|
+| SQLite size, stress account | **34.2 MB** |
+| Growth, stress account (200 habits) | **≈ 1.1 MB / month** |
+| Growth, typical account (10 habits, extrapolated linearly) | ≈ 55 KB / month (estimate) |
+| Update bundle (Export, 2026-11-26) | JS bytecode **14 MB**; assets **4.8 MB** (was 15 MB before WebP art + Ionicons-only) |
+| Mac release binary | **9.6 MB** (was 15.4 MB before the release profile) |
+
+Never pruned: completions and tasks tombstones (`deleted = 1`), done tasks, `focus_session_*` AsyncStorage keys.
+
+## Network (Node, real `syncNow` against a recording fake Supabase)
+
+| | Requests |
+|---|---|
+| One idle sync, account already set up (nothing to send or receive) | **5**: `rpc sync_pull` 1, `shared_habits` 1, `shared_tasks` 1, `brain_dump` 1, `day_inputs` 1 |
+| …of which redundant | `day_inputs` (already returned by `sync_pull`) |
+| Before `sync_pull` exists on the server | 7 (3 per-table reads instead of 1) |
+| First sync of an account on a device | **fails** (`no such table: milestones`, see audit #1), so it never completes |
+
+When syncs run: after local edits (debounced), on every Realtime signal (including the device's own writes coming back),
+on foreground (at most every 3 min), after sign-in/restore. An idle open app makes none.
+
+## Rendering, smoothness, start-up (Device)
+
+Not measured yet: cold/warm start, tap → UI update on device, dropped frames on scroll, render counts per screen
+(React Profiler), layout shifts. Mapped risks for measurement: the Roadmap reads 13 data sources and recomputes the day
+plan on each; launch awaits `NotificationService.init` and the data load (up to 1.5 s) before hiding the splash.
