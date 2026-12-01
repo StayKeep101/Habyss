@@ -27,7 +27,7 @@ import { cloudPullPage, type PullPosition } from './cloudPullPage';
  * phone's clock, so a phone with the wrong time cannot skip changes.
  */
 
-type Table = 'habits' | 'completions' | 'tasks' | 'milestones';
+type Table = 'habits' | 'completions' | 'tasks';
 
 interface TableSpec {
     local: Table;
@@ -188,7 +188,7 @@ const DROPPED_KEY = 'cloud_dropped_tables';
 const FULL_PUSH_KEY = (userId: string) => `cloud_full_push_${userId}`;
 /** Bump when the server gains columns rows already uploaded never carried. */
 const FULL_PUSH_VERSION = '1';
-const RESENT: Table[] = ['habits', 'tasks', 'milestones'];
+const RESENT: Table[] = ['habits', 'tasks'];
 
 async function rememberDropped(table: Table): Promise<void> {
     try {
