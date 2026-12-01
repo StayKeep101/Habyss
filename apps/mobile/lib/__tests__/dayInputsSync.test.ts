@@ -6,6 +6,14 @@ jest.mock('../cloudSync', () => ({ syncNow: jest.fn(), isApplyingRemote: () => f
 type Row = { user_id: string; key: string; value: unknown; updated_at: string; deleted_at: string | null };
 const ME = 'user-1';
 
+/** Postgres jsonb keeps an object's keys shorter first, then by bytes: a value comes back from the account reordered. */
+export function asJsonb(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(asJsonb);
+    if (!value || typeof value !== 'object') return value;
+    const keys = Object.keys(value).sort((x, y) => x.length - y.length || (x < y ? -1 : x > y ? 1 : 0));
+    return Object.fromEntries(keys.map(key => [key, asJsonb((value as Record<string, unknown>)[key])]));
+}
+
 /** Just enough of the Supabase client for day_inputs: select/upsert/update with the filters used. */
 function fakeServer(rows: Row[] = [], opts: { offline?: boolean } = {}) {
     let clock = 1000;
@@ -18,7 +26,7 @@ function fakeServer(rows: Row[] = [], opts: { offline?: boolean } = {}) {
             if (op === 'upsert') {
                 for (const item of payload) {
                     const at = rows.findIndex(row => row.key === item.key && row.user_id === item.user_id);
-                    const row = { ...(at >= 0 ? rows[at] : {}), ...item, updated_at: stamp() } as Row;
+                    const row = { ...(at >= 0 ? rows[at] : {}), ...item, value: asJsonb(item.value), updated_at: stamp() } as Row;
                     if (at >= 0) rows[at] = row; else rows.push(row);
                 }
                 return { data: null, error: null };
@@ -144,6 +152,36 @@ describe('day inputs sync', () => {
 });
 
 /** Audit round 2 (R2): each personal store (settings, Echo, check-ins, focus…) syncs as its own `store:<name>` row. */
+describe('the account reorders keys (jsonb)', () => {
+    beforeEach(() => AsyncStorage.clear());
+
+    it('an unchanged setting is not sent again once its own copy comes back reordered (round 2, R4: a 3 s upload loop)', async () => {
+        const server = fakeServer();
+        const memory = { day: '2026-12-01', slots: { a: { start: 540, end: 600 } }, done: {}, moved: {}, planned: {}, lapsed: {}, why: {} };
+        await AsyncStorage.setItem('habyss_meals', JSON.stringify(meals('08:00')));
+        await AsyncStorage.setItem('habyss_day_memory', JSON.stringify(memory));
+        await syncDayInputs(server.sb, ME);
+        const keysAfterFirst = server.rows.map(r => `${r.key}@${r.updated_at}`);
+        const memoryHere = await AsyncStorage.getItem('habyss_day_memory');
+        const second = await syncDayInputs(server.sb, ME);
+        const third = await syncDayInputs(server.sb, ME);
+        expect([second.sent, third.sent]).toEqual([0, 0]);
+        expect([second.received, third.received]).toEqual([0, 0]);
+        expect(server.rows.map(r => `${r.key}@${r.updated_at}`)).toEqual(keysAfterFirst);
+        expect(await AsyncStorage.getItem('habyss_day_memory')).toBe(memoryHere);
+    });
+
+    it('a real change made elsewhere still comes down, whatever the key order', async () => {
+        const server = fakeServer();
+        await AsyncStorage.setItem('habyss_meals', JSON.stringify(meals('08:00')));
+        await syncDayInputs(server.sb, ME);
+        server.rows[0] = row('meals', asJsonb(meals('09:15')), '2026-11-27T00:00:00.000Z');
+        const report = await syncDayInputs(server.sb, ME);
+        expect(report.received).toBe(1);
+        expect((await stored('habyss_meals')).breakfast.time).toBe('09:15');
+    });
+});
+
 describe('personal stores, one row each', () => {
     beforeEach(() => AsyncStorage.clear());
     const keys = (server: { rows: Row[] }) => server.rows.map(r => r.key).filter(k => k.startsWith('store:')).sort();

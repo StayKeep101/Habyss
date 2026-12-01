@@ -40,7 +40,20 @@ async function readStores(): Promise<Stores> {
     return out;
 }
 const todayKey = (): string => (require('./habitSchedule') as typeof import('./habitSchedule')).localDateKey(new Date());
-const same = (a: unknown, b: string | undefined) => b !== undefined && JSON.stringify(a) === b;
+/** JSON with every object's keys sorted: the account (Postgres jsonb) gives objects back in its own key order. */
+const canonical = (value: unknown): string => JSON.stringify(value, (_key, v) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v);
+/**
+ * The same value, whatever the key order. Comparing the raw text made the account's reordered copy of a setting look
+ * like a change: it was written here again, the day memory was saved again, sent again, and the account's signal of
+ * that started the next sync, every ~3 s while the app was open (audit round 2, R4, measured on the phone).
+ */
+const same = (a: unknown, b: string | undefined) => {
+    if (b === undefined) return false;
+    const text = JSON.stringify(a);
+    if (text === b) return true;
+    try { return canonical(a) === canonical(JSON.parse(b)); } catch { return false; }
+};
 const missingTable = (error: any) => ['PGRST205', '42P01'].includes(String(error?.code)) || /could not find the table|does not exist/i.test(String(error?.message));
 
 /** Each module keeps its own copy in memory; after the stores change underneath, they read again. */
