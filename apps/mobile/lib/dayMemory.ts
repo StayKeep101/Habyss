@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { DayFlow } from './dayFlow';
 // Shared with the Mac: packages/core/src/dayMemory.ts (the rules). What stays here is the phone's own part.
-import { emptyMemory, remember, seen, broughtBack, type DayMemory } from '@habyss/core/dayMemory';
+import { emptyMemory, remember, seen, broughtBack, type DayMemory, type Slot } from '@habyss/core/dayMemory';
 export * from '@habyss/core/dayMemory';
 
 const KEY = 'habyss_day_memory';
@@ -42,8 +42,26 @@ export const MAX_CHANGES_AT_ONCE = 8;
 let changesAtOnce = 0;
 let reported = false;
 
+/**
+ * What changed between two memories, for the report: per part (slots, done, moved, …) the item ids that differ, and for a
+ * slot where it went. Item ids and minutes only, nothing personal. Exported for its test.
+ */
+export function memoryDiff(a: DayMemory, b: DayMemory): string {
+    const parts: string[] = [];
+    for (const part of ['slots', 'planned', 'done', 'moved', 'lapsed', 'unfit', 'again', 'why'] as const) {
+        const x = (a[part] ?? {}) as Record<string, unknown>, y = (b[part] ?? {}) as Record<string, unknown>;
+        const ids = [...new Set([...Object.keys(x), ...Object.keys(y)])].filter(id => JSON.stringify(x[id]) !== JSON.stringify(y[id]));
+        if (!ids.length) continue;
+        const show = (v: unknown) => (v && typeof v === 'object' && 'start' in v ? `${(v as Slot).start}-${(v as Slot).end}` : v === undefined ? '-' : String(v));
+        parts.push(`${part}[${ids.slice(0, 6).map(id => (part === 'slots' || part === 'planned' ? `${id.slice(0, 8)}:${show(x[id])}>${show(y[id])}` : id.slice(0, 8))).join(' ')}]`);
+    }
+    if (a.day !== b.day) parts.unshift(`day ${a.day}>${b.day}`);
+    return parts.join(' ').slice(0, 400);
+}
+
 function store(next: DayMemory) {
     if (JSON.stringify(next) === JSON.stringify(state)) return;
+    const previous = state;
     state = next;
     void AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => undefined);
     void (require('./dayInputsSync') as typeof import('./dayInputsSync')).markDayInputsDirty('habyss_day_memory');
@@ -53,7 +71,7 @@ function store(next: DayMemory) {
         if (!reported) {
             reported = true;
             // Reported (lib/crashReport.ts), so the data that disagrees can be found and fixed.
-            try { (require('./crashReport') as typeof import('./crashReport')).reportCaught(new Error('Day memory kept changing'), 'dayMemory'); } catch { /* kept */ }
+            try { (require('./crashReport') as typeof import('./crashReport')).reportCaught(new Error(`Day memory kept changing: ${memoryDiff(previous, next)}`), 'dayMemory'); } catch { /* kept */ }
         }
         return;
     }

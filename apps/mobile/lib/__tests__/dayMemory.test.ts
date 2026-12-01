@@ -171,3 +171,12 @@ describe('the timeline and its memory never loop forever', () => {
         jest.useRealTimers();
     });
 });
+
+describe('what the loop report names', () => {
+    it('names the items and fields that keep flipping, ids and minutes only', () => {
+        const { memoryDiff, emptyMemory: empty } = require('../dayMemory') as typeof import('../dayMemory');
+        const a = { ...empty(DAY), slots: { 'aaaaaaaa-1': { start: 600, end: 630 }, 'same': { start: 1, end: 2 } }, moved: {} };
+        const b = { ...empty(DAY), slots: { 'aaaaaaaa-1': { start: 615, end: 645 }, 'same': { start: 1, end: 2 } }, moved: { 'bbbbbbbb-2': true as const } };
+        expect(memoryDiff(a, b)).toBe('slots[aaaaaaaa:600-630>615-645] moved[bbbbbbbb]');
+    });
+});
