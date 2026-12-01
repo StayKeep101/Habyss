@@ -52,6 +52,10 @@ const MEASUREMENT_DAYS = 120;
 const OWNER_KEY = 'habyss_personal_backup_owner';
 /** The last document uploaded, so an unchanged one is not sent again. */
 const SENT_KEY = 'habyss_personal_backup_sent';
+/** When the document last went up. Every store also syncs as its own row (lib/personalStores.ts), so the whole document
+ *  only serves a restore on a phone running an older build: sent at most once a day. */
+const SENT_AT_KEY = 'habyss_personal_backup_sent_at';
+const DOCUMENT_EVERY_MS = 24 * 3600_000;
 
 interface Measurement { habit_id: string; date: string; value: number; updated_at: string }
 export interface PersonalDocument {
@@ -137,12 +141,14 @@ export function takeRestored(): number {
     return count;
 }
 
-/** After a successful sync: sends the personal document if it changed. */
-export async function backUpPersonal(userId: string): Promise<boolean> {
+/** After a successful sync: sends the personal document if it changed (at most once a day, unless `force`: signing out). */
+export async function backUpPersonal(userId: string, { force = false }: { force?: boolean } = {}): Promise<boolean> {
     const sb = getSupabase();
     if (!sb) return false;
     // Not this account's stores yet (restore has not run): never upload them.
     if ((await AsyncStorage.getItem(OWNER_KEY)) !== userId) return false;
+    const last = Number(await AsyncStorage.getItem(SENT_AT_KEY));
+    if (!force && last && Date.now() - last < DOCUMENT_EVERY_MS && Date.now() >= last) return true;
     const doc = await collectPersonal(userId);
     const text = JSON.stringify(doc);
     if ((await AsyncStorage.getItem(SENT_KEY)) === text) return true;
@@ -151,7 +157,7 @@ export async function backUpPersonal(userId: string): Promise<boolean> {
         console.warn('[Backup] personal stores were not backed up:', error.message);
         return false;
     }
-    await AsyncStorage.setItem(SENT_KEY, text);
+    await AsyncStorage.multiSet([[SENT_KEY, text], [SENT_AT_KEY, String(Date.now())]]);
     return true;
 }
 
@@ -172,6 +178,6 @@ const SOCIAL_CACHE_KEYS = ['habyss_shared_gate', 'habyss_shared_item_ids', 'haby
 /** Everything personal on this phone, cleared when a different account takes it over. */
 export async function clearPersonal(): Promise<void> {
     const keys = (await AsyncStorage.getAllKeys())
-        .filter(key => isBackedUp(key) || key === OWNER_KEY || key === SENT_KEY || SOCIAL_CACHE_KEYS.includes(key));
+        .filter(key => isBackedUp(key) || key === OWNER_KEY || key === SENT_KEY || key === SENT_AT_KEY || SOCIAL_CACHE_KEYS.includes(key));
     if (keys.length) await AsyncStorage.multiRemove(keys);
 }

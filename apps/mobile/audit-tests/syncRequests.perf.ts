@@ -15,7 +15,7 @@ const mockStore: Record<string, string> = {};
 jest.mock('@react-native-async-storage/async-storage', () => ({
     getItem: jest.fn(async (k: string) => mockStore[k] ?? null), setItem: jest.fn(async (k: string, v: string) => { mockStore[k] = v; }),
     removeItem: jest.fn(async (k: string) => { delete mockStore[k]; }), getAllKeys: jest.fn(async () => Object.keys(mockStore)),
-    multiGet: jest.fn(async (keys: string[]) => keys.map(k => [k, mockStore[k] ?? null])), multiSet: jest.fn(async () => undefined), multiRemove: jest.fn(async () => undefined),
+    multiGet: jest.fn(async (keys: string[]) => keys.map(k => [k, mockStore[k] ?? null])), multiSet: jest.fn(async (pairs: [string, string][]) => { for (const [k, v] of pairs) mockStore[k] = v; }), multiRemove: jest.fn(async (keys: string[]) => { for (const k of keys) delete mockStore[k]; }),
 }));
 jest.mock('expo-sqlite', () => ({ openDatabaseAsync: async () => require('../lib/__tests__/support/realSQLite').sqliteAdapter(mockPath) }));
 jest.mock('../lib/localUser', () => ({ getLocalUserId: async () => 'u1' }));

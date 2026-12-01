@@ -92,6 +92,37 @@ describe('backing up', () => {
     });
 });
 
+/** Audit round 2 (R2): every store also syncs as its own row, so the whole document only serves restores: once a day. */
+describe('the backup document once stores sync one by one', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('is sent at most once a day, the latest stores each time', async () => {
+        let now = Date.UTC(2026, 11, 1, 9);
+        jest.spyOn(Date, 'now').mockImplementation(() => now);
+        await AsyncStorage.setItem('app_settings', '{"theme":"dark"}');
+        await syncPersonal(ME); // claims the phone
+        await syncPersonal(ME);
+        await AsyncStorage.setItem('app_settings', '{"theme":"light"}');
+        now += 23 * 3600_000;
+        await syncPersonal(ME);
+        expect(mockServer.upserts).toHaveLength(1);
+        now += 2 * 3600_000;
+        await syncPersonal(ME);
+        expect(mockServer.upserts).toHaveLength(2);
+        expect(mockServer.upserts[1].data.stores.app_settings).toBe('{"theme":"light"}');
+    });
+
+    it('signing out sends it whatever the hour, so nothing is lost', async () => {
+        jest.spyOn(Date, 'now').mockImplementation(() => Date.UTC(2026, 11, 1, 9));
+        await AsyncStorage.setItem('app_settings', '{"theme":"dark"}');
+        await syncPersonal(ME);
+        await syncPersonal(ME);
+        await AsyncStorage.setItem('app_settings', '{"theme":"light"}');
+        expect(await backUpPersonal(ME, { force: true })).toBe(true);
+        expect(mockServer.upserts).toHaveLength(2);
+    });
+});
+
 describe('a different account taking over the phone', () => {
     it('clears the personal stores and the claim', async () => {
         await AsyncStorage.multiSet([['habyss_echo_memory', '[]'], ['habyss_personal_backup_owner', ME], ['habyss_shared_people', '[]'], ['habyss_local_user_id', ME]]);

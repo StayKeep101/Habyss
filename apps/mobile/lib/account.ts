@@ -289,7 +289,7 @@ export async function signOut(options: { discardUnsaved?: boolean } = {}): Promi
         const me = (await sb.auth.getSession())?.data?.session?.user?.id;
         if (me) {
             await syncPersonal(me).catch(() => 0);
-            if (!(await backUpPersonal(me).catch(() => false))) {
+            if (!(await backUpPersonal(me, { force: true }).catch(() => false))) {
                 return { ok: false, unsaved: true, error: 'Your settings, Echo’s memory and focus history could not be backed up.' };
             }
         }
