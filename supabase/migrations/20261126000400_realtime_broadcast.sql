@@ -15,8 +15,8 @@
 --
 -- Idempotent.
 
--- Who may hear a signal: only the account it belongs to.
-alter table realtime.messages enable row level security;
+-- Who may hear a signal: only the account it belongs to. (Row security on realtime.messages is Supabase's own and
+-- already on; the table is theirs, so only the policy is added here.)
 drop policy if exists sync_signal_owner on realtime.messages;
 create policy sync_signal_owner on realtime.messages for select to authenticated
     using (realtime.messages.extension = 'broadcast' and realtime.topic() = 'sync:' || (select auth.uid())::text);
