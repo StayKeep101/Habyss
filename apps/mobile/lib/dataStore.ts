@@ -118,6 +118,26 @@ function patchCheckIn(habitId: string, date: string, completed: boolean, skipped
     publish({ history: { ...snapshot.history, [date]: done }, skips });
 }
 
+/** A new day: today moves on and the day's data is read again (on coming back to the app, and at midnight). */
+function newDay() {
+    const today = localDateKey(new Date());
+    if (today !== snapshot.today) { publish({ today }); void historyLoader.run(); void tasksLoader.run(); }
+}
+
+/**
+ * While the app stays open, the day also moves on at the next midnight (a second after, so the clock is surely past it).
+ * One timer, armed when the store starts and again each time the app comes back; it does not re-arm itself.
+ */
+let midnight: ReturnType<typeof setTimeout> | null = null;
+function atMidnight() {
+    if (midnight) clearTimeout(midnight);
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
+    midnight = setTimeout(() => { midnight = null; newDay(); }, next.getTime() - now.getTime());
+    // In Node (tests) the timer must not keep the process alive; React Native timers have no unref and are unaffected.
+    (midnight as unknown as { unref?: () => void }).unref?.();
+}
+
 let wired = false;
 function wire() {
     if (wired) return;
@@ -137,9 +157,10 @@ function wire() {
     // Past midnight, "today" moves and the window moves with it.
     AppState.addEventListener('change', state => {
         if (state !== 'active') return;
-        const today = localDateKey(new Date());
-        if (today !== snapshot.today) { publish({ today }); void historyLoader.run(); void tasksLoader.run(); }
+        newDay();
+        atMidnight();
     });
+    atMidnight();
 }
 
 /** Starts the load if nothing has been loaded yet; resolves once tasks and history are in memory. */
