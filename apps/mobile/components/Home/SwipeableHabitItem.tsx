@@ -66,6 +66,8 @@ interface SwipeableHabitItemProps {
   /** Stand down for today, on purpose: neither done nor missed. */
   onSkip?: (habit: ExtendedHabit) => void;
   skipped?: boolean;
+  /** Stop running it: archived, its days kept, brought back from All habits. Offered next to Skip. */
+  onStop?: (habit: ExtendedHabit) => void;
   /** Shown on a day it cannot be ticked (habits are ticked on their day only). */
   locked?: boolean;
 }
@@ -76,7 +78,7 @@ const ACTION_WIDTH = 70; // Slightly larger for better touch targets
 const SwipeableHabitItemComponent: React.FC<SwipeableHabitItemProps> = ({
   habit, onPress, onToggle, onEdit, onDelete, onShare, size, completed, isActive, timeLeft, totalDuration,
   canFocusNow, onFocusPress,
-  onDragStart, onDragMove, onDragEnd, isDragging = false, onSkip, skipped = false, shared = null, locked = false
+  onDragStart, onDragMove, onDragEnd, isDragging = false, onSkip, skipped = false, onStop, shared = null, locked = false
 }) => {
   const { theme } = useTheme();
   const colors = Colors[theme];
@@ -147,13 +149,17 @@ const SwipeableHabitItemComponent: React.FC<SwipeableHabitItemProps> = ({
     <GestureDetector gesture={dragGesture}>
       <View style={[styles.dragWrapper, isDragging && styles.dragging]}>
         <SwipeRow
-          left={onSkip ? {
+          left={[
             // Standing down on purpose, rather than quietly missing the day.
-            icon: skipped ? 'arrow-undo' : 'play-skip-forward',
-            label: skipped ? 'Undo' : 'Skip',
-            color: skipped ? colors.textTertiary : '#64748B',
-            onPress: () => onSkip(habit),
-          } : undefined}
+            ...(onSkip ? [{
+              icon: skipped ? 'arrow-undo' as const : 'play-skip-forward' as const,
+              label: skipped ? 'Undo' : 'Skip',
+              color: skipped ? colors.textTertiary : '#64748B',
+              onPress: () => onSkip(habit),
+            }] : []),
+            // Or for good: it stops running, nothing is lost.
+            ...(onStop ? [{ icon: 'stop-circle' as const, label: 'Stop', color: colors.warning, onPress: () => { selectionFeedback(); onStop(habit); } }] : []),
+          ]}
           right={[
             { icon: 'pencil', label: 'Edit', color: '#F59E0B', onPress: () => { selectionFeedback(); onEdit(habit); } },
             { icon: 'trash', label: 'Delete', color: '#EF4444', destructive: true, onPress: () => { mediumFeedback(); onDelete(habit); } },

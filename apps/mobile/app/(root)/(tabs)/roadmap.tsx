@@ -26,7 +26,7 @@ import { SwipeableHabitItem } from '@/components/Home/SwipeableHabitItem';
 import { useRowOpen } from '@/components/ui/SwipeRow';
 import { useSharedItems } from '@/hooks/useSharedItems';
 import { TaskItem, TASK_COLOR } from '@/components/Roadmap/TaskItem';
-import { getTasks, setTaskStatus, updateTask, tasksForDay, todayKey, type Task } from '@/lib/tasks';
+import { getTasks, nextDayFor, setTaskStatus, updateTask, tasksForDay, todayKey, type Task } from '@/lib/tasks';
 
 import { setSkipped as setSkippedHabit, subscribeToHabits, toggleCompletion, removeHabitEverywhere, isHabitScheduledForDate, addHabit, updateHabit, Habit as StoreHabit } from '@/lib/habitsSQLite';
 import { proveTick } from '@/lib/challengeProof';
@@ -527,6 +527,35 @@ const CalendarScreen = () => {
         askRemoveHabit(habit);
     };
 
+    // Stop running it, from its swipe: archived, every day it was kept stays, and All habits brings it back.
+    // Asked first: it leaves the plan for good, unlike a skip.
+    const handleHabitStop = useCallback((habit: Habit) => {
+        Alert.alert(`Stop ${habit.name}?`, 'It leaves your plan from today. Its history is kept, and you can bring it back from All habits.', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+                text: 'Stop', style: 'destructive', onPress: () => {
+                    setHabitsStore(items => items.map(entry => entry.id === habit.id ? { ...entry, isArchived: true } : entry));
+                    mediumFeedback();
+                    updateHabit({ id: habit.id, isArchived: true }).catch(() => {
+                        setHabitsStore(items => items.map(entry => entry.id === habit.id ? { ...entry, isArchived: false } : entry));
+                        Alert.alert(oopsTitle(), 'It is still running. Please try again.');
+                    });
+                },
+            },
+        ]);
+    }, [setHabitsStore, mediumFeedback]);
+
+    // Not today: to the next day (the day after its own, when it is already planned later). Shown at once,
+    // put back if the save fails; the timeline closes the gap it leaves.
+    const handleTaskTomorrow = useCallback((task: Task) => {
+        const dueDate = nextDayFor(task, todayKey());
+        setTasks(items => items.map(entry => entry.id === task.id ? { ...entry, dueDate } : entry));
+        updateTask(task.id, { dueDate }).then(() => emit('tasks_changed')).catch(() => {
+            setTasks(items => items.map(entry => entry.id === task.id ? task : entry));
+            Alert.alert(oopsTitle(), 'It is still on its day. Please try again.');
+        });
+    }, []);
+
     const handleEdit = (habit: Habit) => {
         // Use global modal via DeviceEventEmitter
         emit('show_habit_modal', { initialHabit: habit });
@@ -994,6 +1023,8 @@ const CalendarScreen = () => {
     const rowTaskToggle = useLatestCallback((task: Task) => { void handleTaskToggle(task); });
     const rowTaskOpen = useLatestCallback((task: Task) => openTask(task));
     const rowTaskDelete = useLatestCallback((task: Task) => handleTaskDelete(task));
+    const rowTaskTomorrow = useLatestCallback((task: Task) => handleTaskTomorrow(task));
+    const rowHabitStop = useLatestCallback((habit: Habit) => handleHabitStop(habit));
     const rowTaskDragStart = useLatestCallback((task: Task, x: number, y: number) => { void handleTaskDragStart(task, x, y); });
     const rowTaskDragMove = useLatestCallback((task: Task, x: number, y: number) => handleTaskDragMove(task, x, y));
     const rowTaskDragEnd = useLatestCallback((task: Task, x: number, y: number) => { void handleTaskDragEnd(task, x, y); });
@@ -1268,6 +1299,7 @@ const CalendarScreen = () => {
                                                 onPress={rowTaskOpen}
                                                 onEdit={rowTaskOpen}
                                                 onDelete={rowTaskDelete}
+                                                onTomorrow={rowTaskTomorrow}
                                                 shared={sharedTaskFor(task.id)}
                                             /></ListItem>
                                         ))}
@@ -1304,6 +1336,9 @@ const CalendarScreen = () => {
                                                 onToggle={rowHabitToggle}
                                                 onEdit={rowHabitEdit}
                                                 onDelete={rowHabitDelete}
+                                                onSkip={rowHabitSkip}
+                                                skipped={!!skipped[habit.id]}
+                                                onStop={rowHabitStop}
                                                 size={cardSize}
                                             /></ListItem>
                                         );

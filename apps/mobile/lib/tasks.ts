@@ -273,3 +273,13 @@ export async function deleteTask(id: string): Promise<void> {
     const { FriendsService } = require('./friendsService') as typeof import('./friendsService');
     if (guest || (await FriendsService.sharedIds().catch(() => new Set<string>())).has(id)) void ending.endShares('task', id);
 }
+
+/**
+ * Where "not today" sends a task: the next day, or the day after its own when it is already planned later.
+ * Swiping a task on (components/Roadmap/TaskItem.tsx); `today` is a local day key.
+ */
+export function nextDayFor(task: Pick<Task, 'dueDate'>, today: string): string {
+    const from = new Date(`${task.dueDate && task.dueDate > today ? task.dueDate : today}T12:00:00`);
+    from.setDate(from.getDate() + 1);
+    return `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
+}

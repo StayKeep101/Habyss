@@ -25,7 +25,7 @@ import { VoidCard } from '@/components/ui/VoidCard';
 import { FocusPill } from '@/components/ui/FocusPill';
 import { Radius } from '@/theme/designSystem';
 import { useAutoReschedule, type RoadMapCardSize } from '@/context/AppSettingsContext';
-import { isLate, lateBy, setTaskAmount, taskAmountLabel, taskShare, type Task } from '@/lib/tasks';
+import { isLate, lateBy, nextDayFor, setTaskAmount, taskAmountLabel, taskShare, type Task } from '@/lib/tasks';
 import { emit } from '@/lib/appEvents';
 import { proveTick } from '@/lib/challengeProof';
 import { localDateKey } from '@/lib/habitSchedule';
@@ -60,6 +60,8 @@ interface Props {
     actions?: 'all' | 'reschedule';
     /** Days to move by, when `actions` is `reschedule`. */
     onMove?: (task: Task, days: number) => void;
+    /** Not today: to the next day. Offered on an open task's swipe, next to the card. */
+    onTomorrow?: (task: Task) => void;
     /** Hold and drag, exactly like a habit: on the timeline, to the bin. */
     onDragStart?: (task: Task, x: number, y: number) => void;
     onDragMove?: (task: Task, x: number, y: number) => void;
@@ -86,7 +88,7 @@ const shortLength = (minutes: number) =>
  */
 const TaskItemComponent: React.FC<Props> = ({
     task, today, onToggle, onPress, onEdit, onDelete, shared = null, size = 'standard',
-    actions = 'all', onMove, onDragStart, onDragMove, onDragEnd, isDragging = false, canFocusNow = false,
+    actions = 'all', onMove, onTomorrow, onDragStart, onDragMove, onDragEnd, isDragging = false, canFocusNow = false,
 }) => {
     const { theme } = useTheme();
     const colors = Colors[theme];
@@ -189,17 +191,23 @@ const TaskItemComponent: React.FC<Props> = ({
                     icon: 'chevron-back', label: 'Sooner', color: TASK_COLOR,
                     onPress: () => { selectionFeedback(); onMove?.(task, -1); },
                 }
-                // A done task offers its undo; an open one has nothing on this side (no swipe to Focus).
-                : done ? {
+                // Pull right to finish it: the same tick as the box (a counted task still asks how many, a
+                // challenge still asks for proof). Done, the same pull reopens it.
+                : doneByMe ? {
                     icon: 'arrow-undo', label: 'Undo', color: colors.textTertiary,
                     onPress: () => onToggle(task),
-                } : undefined}
+                } : {
+                    icon: 'checkmark', label: 'Done', color: colors.success,
+                    onPress: toggle,
+                }}
             right={actions === 'reschedule'
                 ? [
                     { icon: 'chevron-forward', label: 'Later', color: TASK_COLOR, onPress: () => { selectionFeedback(); onMove?.(task, 1); } },
                     { icon: 'play-forward', label: 'Next week', color: TASK_COLOR, onPress: () => { selectionFeedback(); onMove?.(task, 7); } },
                 ]
                 : [
+                    // Not today: the one move that saves a plan, nearest the card.
+                    ...(onTomorrow && !doneByMe ? [{ icon: 'arrow-forward' as const, label: nextDayFor(task, today) === nextDayFor({}, today) ? 'Tomorrow' : 'Next day', color: colors.primary, onPress: () => { selectionFeedback(); onTomorrow(task); } }] : []),
                     { icon: 'pencil', label: 'Edit', color: TASK_COLOR, onPress: () => { selectionFeedback(); onEdit(task); } },
                     { icon: 'trash', label: 'Delete', color: '#EF4444', destructive: true, onPress: () => { mediumFeedback(); onDelete(task); } },
                 ]}

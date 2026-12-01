@@ -25,8 +25,8 @@ export interface SwipeAction {
 
 interface Props {
     children: React.ReactNode;
-    /** Revealed by pulling the row to the right. */
-    left?: SwipeAction;
+    /** Revealed by pulling the row to the right: one, or several, first one nearest the row (circles only). */
+    left?: SwipeAction | SwipeAction[];
     /** Revealed by pulling the row to the left, first one nearest the row. */
     right?: SwipeAction[];
     radius?: number;
@@ -112,8 +112,12 @@ const sizeFor = (rowHeight: number) =>
 /** How wide the band is: room for its icon and a one-word name. */
 const BAND = 118;
 
-export const SwipeRow: React.FC<Props> = ({ children, left, right, radius = 8, leftLook = 'drop', bandShape }) => {
+export const SwipeRow: React.FC<Props> = ({ children, left: leftIn, right, radius = 8, leftLook = 'drop', bandShape }) => {
     const { lightFeedback, mediumFeedback } = useHaptics();
+    // Several on the left are circles like the right side's; a band holds one.
+    const lefts = leftIn ? (Array.isArray(leftIn) ? leftIn : [leftIn]) : [];
+    const left = lefts.length === 1 ? lefts[0] : undefined;
+    const many = lefts.length > 1;
     const row = useRef<SwipeableMethods>(null);
     // Gone while open (deleted from its own button): nothing is standing open any more.
     useEffect(() => {
@@ -159,7 +163,14 @@ export const SwipeRow: React.FC<Props> = ({ children, left, right, radius = 8, l
     };
 
     const renderLeft = (progress: SharedValue<number>) =>
-        left && leftLook === 'band' ? (
+        many ? (
+            // Laid out from the screen's edge in: the first action sits next to the row, so it forms first.
+            <View style={[styles.side, { paddingLeft: GAP }]}>
+                {lefts.map((action, index) => ({ action, index })).reverse().map(({ action, index }) => (
+                    <Drop key={action.label} action={action} progress={progress} index={index} count={lefts.length} from="left" radius={radius} size={size} slot={slot} onPress={() => run(action)} />
+                ))}
+            </View>
+        ) : left && leftLook === 'band' ? (
             <Band action={left} progress={progress} shape={bandShape} onPress={() => run(left)} />
         ) : left ? (
             <View style={[styles.side, { paddingLeft: GAP }]}>
@@ -188,7 +199,7 @@ export const SwipeRow: React.FC<Props> = ({ children, left, right, radius = 8, l
             ref={row}
             friction={1.6}
             overshootFriction={8}
-            leftThreshold={(leftLook === 'band' ? (bandShape ? bandShape.width + GAP : BAND) : slot) * 0.5}
+            leftThreshold={(leftLook === 'band' && !many ? (bandShape ? bandShape.width + GAP : BAND) : slot) * 0.5}
             rightThreshold={slot * 0.5}
             overshootLeft={false}
             overshootRight={false}
@@ -203,7 +214,7 @@ export const SwipeRow: React.FC<Props> = ({ children, left, right, radius = 8, l
                 if (openRow === row.current) { openRow = null; setShowing(false); }
             }}
             containerStyle={[styles.container, { borderRadius: radius }]}
-            renderLeftActions={left ? renderLeft : undefined}
+            renderLeftActions={lefts.length ? renderLeft : undefined}
             renderRightActions={right?.length ? renderRight : undefined}
         >
             {/* No layer of its own behind the row: the card is opaque, and a
