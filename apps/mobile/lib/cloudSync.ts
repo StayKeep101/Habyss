@@ -137,6 +137,9 @@ async function runSync(): Promise<SyncReport> {
         await days.syncDayInputs(sb, userId, fetched);
         if (watchingDays !== userId) { stopWatchingDays?.(); stopWatchingDays = days.watchAccount(sb, userId); watchingDays = userId; }
 
+        // Removals the account has had for 90 days leave this phone (lib/tombstones.ts); every read already skips them.
+        if (report.ok) await (require('./tombstones') as typeof import('./tombstones')).pruneTombstonesDaily(db).catch(() => 0);
+
         if (report.downloaded > 0) await announceChanges();
         return report;
     } catch (error: any) {
