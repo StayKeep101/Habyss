@@ -1,4 +1,6 @@
 import Anthropic from 'npm:@anthropic-ai/sdk'
+import { createClient } from 'npm:@supabase/supabase-js@2'
+import { signedInUser } from './auth.ts'
 
 /**
  * Echo's voice for the few moments a day where quality shows: the line when
@@ -56,6 +58,10 @@ const clip = (items: unknown, count: number, length: number): string[] =>
 Deno.serve(async (req) => {
     if (req.method !== 'POST') return new Response('method not allowed', { status: 405 })
     if (!Deno.env.get('ANTHROPIC_API_KEY')) return Response.json({ line: null, reason: 'not configured' }, { status: 503 })
+    // Signed-in users only (auth.ts): the app's public key alone is refused, and the app then uses its on-device voice.
+    const auth = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_ANON_KEY') ?? '')
+    const user = await signedInUser(req.headers.get('authorization'), async token => (await auth.auth.getUser(token)).data.user)
+    if (!user) return Response.json({ line: null, reason: 'sign in' }, { status: 401 })
 
     let body: Body
     try { body = await req.json() as Body } catch { return new Response('bad request', { status: 400 }) }
