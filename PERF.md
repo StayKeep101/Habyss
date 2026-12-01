@@ -41,6 +41,11 @@ Device RAM (after launch, peak after every screen, after 10 min, after returning
 | Update bundle (Export, 2026-11-26) | JS bytecode **14 MB**; assets **4.8 MB** (was 15 MB before WebP art + Ionicons-only) |
 | Mac release binary | **9.6 MB** (was 15.4 MB before the release profile) |
 
+Personal stores (round 2, R2; measured on the server's two backup documents, sizes only): the document is **62.7 KB**
+(81 stores, 45 of them `focus_session_*`); median store **229 B**, largest 27.9 KB (`habyss_marks_kept`), none over the
+200 KB row limit. Upload per personal change: **62.7 KB → median 229 B** (the store's own row); the document itself
+goes up at most once a day (and on sign-out).
+
 Never pruned: completions and tasks tombstones (`deleted = 1`), done tasks, `focus_session_*` AsyncStorage keys.
 
 ## Network (Node, real `syncNow` against a recording fake Supabase)
@@ -49,6 +54,8 @@ Never pruned: completions and tasks tombstones (`deleted = 1`), done tasks, `foc
 |---|---|
 | One idle sync, account already set up (nothing to send or receive) | **5**: `rpc sync_pull` 1, `shared_habits` 1, `shared_tasks` 1, `brain_dump` 1, `day_inputs` 1 |
 | …after #3 | **4** (`day_inputs` comes in `sync_pull`, from its own cursor, so only changed settings travel) |
+| …after round 2 R1 (server with `20261201000100_sync_pull_in_one`) | **1** (`rpc sync_pull`: brain dump and open shares come in it; Mac: shares too) |
+| …R1 app on a server without that migration | 4 (falls back to the separate reads) |
 | Before `sync_pull` exists on the server | 7 (3 per-table reads instead of 1) |
 | First sync of an account on a device | **fails** (`no such table: milestones`, see audit #1), so it never completes |
 

@@ -30,7 +30,12 @@ jest.mock('../lib/supabase', () => {
         let verb = 'select';
         const builder: any = new Proxy({}, {
             get: (_t, prop: string) => {
-                if (prop === 'then') return (resolve: (v: unknown) => void) => { mockCalls.push(`${verb} ${label}`); resolve({ data: label === 'rpc:sync_pull' ? { habits: [], tasks: [], habit_completions: [], day_inputs: [] } : verb === 'select' ? [] : null, error: null, count: 0 }); };
+                if (prop === 'then') return (resolve: (v: unknown) => void) => {
+                    mockCalls.push(`${verb} ${label}`);
+                    // A server with 20261201000100_sync_pull_in_one: the brain dump and shares come when asked for.
+                    const pull = { habits: [], tasks: [], habit_completions: [], day_inputs: [], brain_dump: [], shared: { habit_ids: [], task_ids: [], owned_habit_ids: [], owned_task_ids: [] } };
+                    resolve({ data: label === 'rpc:sync_pull' ? pull : verb === 'select' ? [] : null, error: null, count: 0 });
+                };
                 if (['insert', 'upsert', 'update', 'delete'].includes(prop)) verb = prop;
                 return () => builder;
             },
