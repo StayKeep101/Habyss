@@ -110,7 +110,9 @@ async function runSync(): Promise<SyncReport> {
             report.failed += pushed.failed;
         }
         report.downloaded = await download(db, sb, userId);
-        report.downloaded += await pullShared(db, sb, userId).catch(error => {
+        const shares = sharedPage;
+        sharedPage = null;
+        report.downloaded += await pullShared(db, sb, userId, shares).catch(error => {
             console.warn('[Backup] shared plans did not refresh:', error?.message);
             return 0;
         });
@@ -123,7 +125,9 @@ async function runSync(): Promise<SyncReport> {
         // Settings, Echo, focus totals and the rest that are not table rows.
         await syncPersonal(userId).catch(error => console.warn('[Backup] personal stores:', error?.message));
         // The brain dump, thought by thought, so an AI assistant can add to it and read it.
-        await (require('./brainDumpSync') as typeof import('./brainDumpSync')).syncBrainDump(sb, userId);
+        const thoughts = brainDumpPage;
+        brainDumpPage = null;
+        await (require('./brainDumpSync') as typeof import('./brainDumpSync')).syncBrainDump(sb, userId, thoughts);
         // The day's settings, one by one, so the desktop builds the same day; and from now on, another device's changes to
         // them and to habits, tasks and check-ins arrive live (dayInputsSync.ts watchAccount).
         const days = require('./dayInputsSync') as typeof import('./dayInputsSync');
@@ -360,6 +364,10 @@ let skippedOnDownload = 0;
 
 /** The day settings' first page from the last sync_pull, handed to syncDayInputs so it does not ask again. */
 let dayInputsPage: any[] | null = null;
+/** The brain dump's first page, and the open shares with you, from the same request (20261201000100_sync_pull_in_one). */
+let brainDumpPage: any[] | null = null;
+type SharedIds = { habit_ids: string[]; task_ids: string[] };
+let sharedPage: SharedIds | null = null;
 
 /** False once this server turns out not to have sync_pull (migration 20261126000300 not applied): table by table, as before. */
 let pullInOne = true;
@@ -378,6 +386,9 @@ export async function firstPages(sb: any, userId: string): Promise<Record<string
     // The day's settings come in the same request, from their own cursor (lib/dayInputsSync.ts), so only what changed comes.
     const days = await AsyncStorage.getItem((require('./dayInputsSync') as typeof import('./dayInputsSync')).dayInputsCursorKey(userId));
     if (days) since.day_inputs = days;
+    // And the brain dump from its cursor ('' = from the start) and the open shares: a server without them leaves them out.
+    since.brain_dump = (await AsyncStorage.getItem((require('./brainDumpSync') as typeof import('./brainDumpSync')).brainDumpCursorKey(userId))) ?? '';
+    since.shared = '';
     const { data, error } = await sb.rpc('sync_pull', { p_since: since, p_limit: PAGE });
     if (error) {
         if (error.code === 'PGRST202' || error.code === '42883') pullInOne = false;
@@ -391,6 +402,9 @@ async function download(db: any, sb: any, userId: string): Promise<number> {
     skippedOnDownload = 0;
     const pages = await firstPages(sb, userId).catch(() => null);
     dayInputsPage = pages && Array.isArray(pages.day_inputs) ? pages.day_inputs : null;
+    brainDumpPage = pages && Array.isArray(pages.brain_dump) ? pages.brain_dump : null;
+    const shared = pages?.shared as unknown as SharedIds | undefined;
+    sharedPage = shared && Array.isArray(shared.habit_ids) && Array.isArray(shared.task_ids) ? shared : null;
 
     for (const spec of TABLES) {
         if (absentTables.has(spec.remote)) continue;
@@ -456,11 +470,16 @@ async function download(db: any, sb: any, userId: string): Promise<number> {
 /** On a shared task, what each person keeps for themselves when the plan refreshes. */
 const PERSONAL_TASK_FIELDS = ['status', 'completed_at', 'amount'];
 
-async function pullShared(db: any, sb: any, userId: string): Promise<number> {
+async function pullShared(db: any, sb: any, userId: string, known: SharedIds | null = null): Promise<number> {
     // Shares closed by a delete made offline go first, so nothing deleted is pulled back in.
     const ending = require('./shareEnding') as typeof import('./shareEnding');
+    // The open shares came with sync_pull, unless a share closed here was still on its way (then the list is read after it).
+    const fresh = known && !(await ending.hasShareEndings().catch(() => true)) ? known : null;
     await ending.flushShareEndings().catch(() => false);
-    const [habits, tasks] = await Promise.all([
+    const [habits, tasks] = fresh ? [
+        { data: fresh.habit_ids.map(habit_id => ({ habit_id })), error: null },
+        { data: fresh.task_ids.map(task_id => ({ task_id })), error: null },
+    ] : await Promise.all([
         sb.from('shared_habits').select('habit_id').eq('status', 'accepted').is('deleted_at', null).eq('shared_with_id', userId),
         sb.from('shared_tasks').select('task_id').eq('status', 'accepted').is('deleted_at', null).eq('shared_with_id', userId),
     ]);

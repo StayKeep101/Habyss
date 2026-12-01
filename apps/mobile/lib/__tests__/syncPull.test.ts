@@ -15,7 +15,8 @@ describe('pulling every table in one request', () => {
         const sb = { rpc: jest.fn(async () => ({ data: { habits: [{ id: 'h' }], tasks: [], habit_completions: [] }, error: null })) };
         const pages = await firstPages(sb, 'u1');
         expect(sb.rpc).toHaveBeenCalledTimes(1);
-        expect(sb.rpc).toHaveBeenCalledWith('sync_pull', { p_since: { tasks: '2026-11-26T08:00:00.000Z' }, p_limit: expect.any(Number) });
+        // The brain dump ('' = from the start) and the open shares come in the same request (20261201000100_sync_pull_in_one).
+        expect(sb.rpc).toHaveBeenCalledWith('sync_pull', { p_since: { tasks: '2026-11-26T08:00:00.000Z', brain_dump: '', shared: '' }, p_limit: expect.any(Number) });
         expect(pages?.habits).toEqual([{ id: 'h' }]);
     });
 

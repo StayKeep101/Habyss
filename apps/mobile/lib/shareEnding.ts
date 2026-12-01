@@ -61,6 +61,11 @@ export async function endShares(kind: ShareKind, id: string): Promise<void> {
 }
 
 /** Sends the closings that were queued offline. True when none are left. */
+/** Whether a share closed offline is still waiting to reach the server. */
+export async function hasShareEndings(): Promise<boolean> {
+    return (await readJson<{ list: unknown[] }>(PENDING_KEY, { list: [] })).list.length > 0;
+}
+
 export async function flushShareEndings(): Promise<boolean> {
     const pending = await readJson<{ list: { kind: ShareKind; id: string }[] }>(PENDING_KEY, { list: [] });
     if (!pending.list.length) return true;

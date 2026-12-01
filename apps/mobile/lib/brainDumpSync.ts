@@ -19,6 +19,8 @@ type Remote = { id: string; text: string; created_at: string; updated_at: string
 const PAGE = 500;
 const sentKey = (userId: string) => `brain_dump_sent_${userId}`;
 const cursorKey = (userId: string) => `brain_dump_cursor_${userId}`;
+/** Where this phone got to in the account's thoughts: sent with the one sync_pull request (lib/cloudSync.ts firstPages). */
+export const brainDumpCursorKey = cursorKey;
 
 async function readJson<T>(key: string, fallback: T): Promise<T> {
     try { const raw = await AsyncStorage.getItem(key); return raw ? (JSON.parse(raw) as T) : fallback; } catch { return fallback; }
@@ -26,8 +28,14 @@ async function readJson<T>(key: string, fallback: T): Promise<T> {
 
 const missingTable = (error: any) => ['PGRST205', '42P01'].includes(String(error?.code)) || /could not find the table|does not exist/i.test(String(error?.message));
 
-/** Returns how many thoughts changed on this phone. Never throws: the brain dump still works here. */
-export async function syncBrainDump(sb: any, userId: string): Promise<number> {
+/**
+ * Returns how many thoughts changed on this phone. Never throws: the brain dump still works here.
+ *
+ * `firstPage`: the thoughts changed since this phone's cursor, already fetched with every other table in one request
+ * (sync_pull); used in place of the first read. sync_pull reads `updated_at >= cursor` where this read uses `>`, so the
+ * row at the cursor (already applied) is dropped, and so is anything removed here (its removal has just gone up).
+ */
+export async function syncBrainDump(sb: any, userId: string, firstPage: Remote[] | null = null): Promise<number> {
     try {
         /** What the account holds for each thought, as far as this phone knows. */
         const sent = await readJson<Record<string, string>>(sentKey(userId), {});
@@ -45,16 +53,27 @@ export async function syncBrainDump(sb: any, userId: string): Promise<number> {
         // 2. Changed in the account.
         let cursor = await AsyncStorage.getItem(cursorKey(userId));
         let changed = 0;
+        let given = firstPage;
+        const removedHere = new Set(removed);
         for (;;) {
-            let query = sb.from('brain_dump').select('id, text, created_at, updated_at, deleted_at').eq('user_id', userId);
-            if (cursor) query = query.gt('updated_at', cursor);
-            const { data, error } = await query.order('updated_at', { ascending: true }).limit(PAGE);
-            if (error) throw error;
-            const rows = (data ?? []) as Remote[];
+            let page: Remote[];
+            const prefetched = given !== null;
+            if (given) {
+                page = given;
+                given = null;
+            } else {
+                let query = sb.from('brain_dump').select('id, text, created_at, updated_at, deleted_at').eq('user_id', userId);
+                if (cursor) query = query.gt('updated_at', cursor);
+                const { data, error } = await query.order('updated_at', { ascending: true }).limit(PAGE);
+                if (error) throw error;
+                page = (data ?? []) as Remote[];
+            }
+            const at = cursor;
+            const rows = prefetched ? page.filter(row => row.updated_at !== at && !removedHere.has(row.id)) : page;
             changed += await applyRemoteThoughts(rows);
             for (const row of rows) { if (row.deleted_at) delete sent[row.id]; else sent[row.id] = row.text; }
-            if (rows.length) cursor = rows[rows.length - 1].updated_at;
-            if (rows.length < PAGE) break;
+            if (page.length) cursor = page[page.length - 1].updated_at;
+            if (page.length < PAGE) break;
         }
 
         // 3. New or reworded here.

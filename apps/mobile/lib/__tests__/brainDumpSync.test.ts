@@ -88,3 +88,38 @@ describe('brain dump sync', () => {
         expect((await getThoughts()).map(t => t.text)).toEqual(['kept']);
     });
 });
+
+/** Audit round 2 (R1): the first page comes with the one sync_pull request, so the sync does not ask again. */
+describe('brain dump sync from a page already fetched', () => {
+    beforeEach(() => AsyncStorage.clear());
+
+    it('applies the page it is given without reading the table', async () => {
+        const server = fakeServer([]);
+        const select = jest.spyOn(server.sb, 'from');
+        const page = [remote('ai-1', 'from Claude')];
+        expect(await syncBrainDump(server.sb, ME, page)).toBe(1);
+        expect((await getThoughts()).map(t => t.text)).toEqual(['from Claude']);
+        // Nothing new here to send, so nothing was asked of the server at all.
+        expect(select).not.toHaveBeenCalled();
+    });
+
+    it('skips the row at its cursor (sync_pull includes it; the table read never did), keeping a reword made here since', async () => {
+        const server = fakeServer([remote('a', 'first')]);
+        await syncBrainDump(server.sb, ME); // cursor = a's updated_at
+        await updateThought('a', 'reworded here');
+        const cursorRow = { ...server.rows[0] }; // the same row sync_pull returns again with updated_at >= cursor
+        await syncBrainDump(server.sb, ME, [cursorRow]);
+        expect((await getThoughts()).map(t => t.text)).toEqual(['reworded here']);
+        expect(server.rows[0].text).toBe('reworded here');
+    });
+
+    it('never brings back a thought removed here whose older version is in the page', async () => {
+        const server = fakeServer([remote('a', 'keep'), remote('b', 'remove me', { updated_at: '2026-11-19T10:00:01.000Z' })]);
+        await syncBrainDump(server.sb, ME);
+        const fetched = server.rows.map(row => ({ ...row, updated_at: '2026-11-21T00:00:00.000Z' })); // changed by an assistant since
+        await removeThought('b');
+        await syncBrainDump(server.sb, ME, fetched);
+        expect((await getThoughts()).map(t => t.text)).toEqual(['keep']);
+        expect(server.rows.find(r => r.id === 'b')?.deleted_at).not.toBeNull();
+    });
+});
