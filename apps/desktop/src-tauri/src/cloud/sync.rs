@@ -72,6 +72,19 @@ pub async fn run_sync(db: &impl Db, client: &Client, auth: &Auth) -> SyncReport 
     report
 }
 
+/// The habit and task ids shared with you or by you, from sync_pull's `shared` (as `Run::shared` reads them: sorted, once
+/// each). None when the answer is missing or not that shape: then the lists are read on their own.
+fn shares_both_ways(v: &Value) -> Option<(Vec<String>, Vec<String>)> {
+    let ids = |a: &str, b: &str| -> Option<Vec<String>> {
+        let mut out = Vec::new();
+        for key in [a, b] { for id in v.get(key)?.as_array()? { out.push(id.as_str()?.to_string()); } }
+        out.sort();
+        out.dedup();
+        Some(out)
+    };
+    Some((ids("habit_ids", "owned_habit_ids")?, ids("task_ids", "owned_task_ids")?))
+}
+
 struct Run<'a, D: Db> { db: &'a D, client: &'a Client, auth: &'a Auth, token: String, me: String, report: SyncReport, first: serde_json::Map<String, Value> }
 
 /// False once this server turns out not to have sync_pull (migration 20261126000300 not applied): table by table, as before.
@@ -228,6 +241,8 @@ impl<D: Db> Run<'_, D> {
         if !PULL_IN_ONE.load(Ordering::Relaxed) { return Ok(()); }
         let mut since = serde_json::Map::new();
         for t in Table::ALL { if let Some(c) = self.mine(|c| mirror::cursor(c, t))? { since.insert(t.remote().into(), json!(c)); } }
+        // The open shares in the same request (20261201000100_sync_pull_in_one); a server without them leaves them out.
+        since.insert("shared".into(), json!(""));
         let args = json!({"p_since": since, "p_limit": PAGE});
         let c = self.client;
         match { let args = &args; self.call(move |tok| async move { c.rpc(&tok, "sync_pull", args).await }).await } {
@@ -363,7 +378,10 @@ impl<D: Db> Run<'_, D> {
 
     /// Port of `pullShared` plus `refreshSharedIds`: what friends share is kept as your copy, marked with its owner.
     async fn pull_shared(&mut self) -> std::result::Result<usize, Stop> {
-        let (habits, tasks) = (self.shared("shared_habits", "habit_id").await?, self.shared("shared_tasks", "task_id").await?);
+        let (habits, tasks) = match self.first.remove("shared").as_ref().and_then(shares_both_ways) {
+            Some(lists) => lists,
+            None => (self.shared("shared_habits", "habit_id").await?, self.shared("shared_tasks", "task_id").await?),
+        };
         let ids: Vec<String> = habits.iter().chain(&tasks).cloned().collect();
         self.mine(|c| mirror::set_shared_ids(c, &ids))?;
         let list = |v: &[String]| { let v: Vec<&str> = v.iter().map(String::as_str).filter(|i| is_uuid(&json!(i))).collect(); (!v.is_empty()).then(|| format!("({})", v.join(","))) };
@@ -719,6 +737,27 @@ mod tests {
         let t = d.with(|c| Ok(c.query_row("SELECT user_id,owner_id,status,amount FROM cloud_tasks WHERE id=?1", [uid(4)], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, Option<f64>>(3)?)))?)).unwrap();
         assert_eq!(t, (ME.to_string(), FRIEND.to_string(), "open".to_string(), None));
         assert!(d.with(|c| Ok(mirror::is_shared(c, &uid(3))? && mirror::is_shared(c, &uid(4))?)).unwrap());
+    }
+
+    /// Audit round 2 (R1): the open shares, both ways, come with sync_pull (20261201000100_sync_pull_in_one), so the share
+    /// lists are not read on their own; a friend's rows still are, and both directions are marked shared as before.
+    #[tokio::test] async fn shares_come_with_the_one_request() {
+        let mut s = Server::new_async().await;
+        let pages = json!({"habits": [], "tasks": [], "habit_completions": [],
+            "shared": {"habit_ids": [uid(3)], "task_ids": [], "owned_habit_ids": [uid(5), uid(3)], "owned_task_ids": [uid(6)]}});
+        let rpc = s.mock("POST", "/rest/v1/rpc/sync_pull").match_body(Matcher::PartialJson(json!({"p_since": {"shared": ""}})))
+            .with_body(pages.to_string()).expect(1).create_async().await;
+        let lists = s.mock("GET", Matcher::Regex(r"^/rest/v1/shared_(habits|tasks)".into())).expect(0).create_async().await;
+        s.mock("GET", "/rest/v1/habits").match_query(Matcher::UrlEncoded("user_id".into(), format!("neq.{ME}")))
+            .with_body(json!([{"id": uid(3), "user_id": FRIEND, "name": "Read", "updated_at": NOW}]).to_string()).create_async().await;
+        empty_reads(&mut s).await;
+        let d = db();
+        let (c, a) = signed_in(s.url()).await;
+        let r = run_sync(&d, &c, &a).await;
+        rpc.assert_async().await;
+        lists.assert_async().await;
+        assert_eq!((r.downloaded, r.error.as_deref()), (1, None));
+        assert!(d.with(|c| Ok(mirror::is_shared(c, &uid(3))? && mirror::is_shared(c, &uid(5))? && mirror::is_shared(c, &uid(6))?)).unwrap());
     }
 
     /// The first full download is under way when the account changes: the change lands while page 2 is in flight.

@@ -3,8 +3,9 @@
 --
 --   brain_dump  the thoughts changed since the device's cursor, like the four tables (key `brain_dump` in p_since; an
 --               empty string means "from the start")
---   shared      the habits and tasks shared with you that are open: {"habit_ids": [...], "task_ids": [...]} (key
---               `shared` in p_since, any value)
+--   shared      the open shares (key `shared` in p_since, any value): {"habit_ids", "task_ids"} shared with you, the
+--               phone's pullShared list; {"owned_habit_ids", "owned_task_ids"} the ones you share, which the desktop
+--               also marks as shared (src-tauri/src/cloud/sync.rs pull_shared)
 --
 -- Opt-in: a device that does not send those keys gets exactly what 20261126000300 returned (the same four tables, the
 -- same rows), so installed apps are unaffected and never download data they would ignore.
@@ -41,7 +42,11 @@ begin
             'habit_ids', coalesce((select jsonb_agg(distinct s.habit_id) from public.shared_habits s
                                     where s.shared_with_id = me and s.status = 'accepted' and s.deleted_at is null), '[]'::jsonb),
             'task_ids', coalesce((select jsonb_agg(distinct s.task_id) from public.shared_tasks s
-                                   where s.shared_with_id = me and s.status = 'accepted' and s.deleted_at is null), '[]'::jsonb)));
+                                   where s.shared_with_id = me and s.status = 'accepted' and s.deleted_at is null), '[]'::jsonb),
+            'owned_habit_ids', coalesce((select jsonb_agg(distinct s.habit_id) from public.shared_habits s
+                                          where s.owner_id = me and s.status = 'accepted' and s.deleted_at is null), '[]'::jsonb),
+            'owned_task_ids', coalesce((select jsonb_agg(distinct s.task_id) from public.shared_tasks s
+                                         where s.owner_id = me and s.status = 'accepted' and s.deleted_at is null), '[]'::jsonb)));
     end if;
     return out;
 end $$;
