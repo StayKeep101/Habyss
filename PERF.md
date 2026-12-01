@@ -67,3 +67,22 @@ on foreground (at most every 3 min), after sign-in/restore. An idle open app mak
 Not measured yet: cold/warm start, tap → UI update on device, dropped frames on scroll, render counts per screen
 (React Profiler), layout shifts. Mapped risks for measurement: the Roadmap reads 13 data sources and recomputes the day
 plan on each; launch awaits `NotificationService.init` and the data load (up to 1.5 s) before hiding the splash.
+
+### Measured on the iPhone (round 2, R5; iPhone SE 3rd gen, iOS 27.2.1, release build 1.0.8 + preview update)
+
+The installed build is not debuggable, so Instruments cannot attach (`App Launch` refuses: "must be debuggable and
+signed with 'get-task-allow'"). Measured with a system-wide `Time Profiler` (`xctrace --all-processes`) instead:
+process life-cycle phases and CPU samples per thread, no JS symbols.
+
+| What | Before | After |
+|---|---|---|
+| Cold start: process start → first frame (splash) | 270 ms | — |
+| Cold start: process start → foreground active | 470 ms | — |
+| Cold start: CPU in the first 3 s (all threads) | 3.2 s (JS 1.8 s) | — |
+| Idle on screen: Habyss CPU | 141 ms/s (4,381 ms over 31 s; JS thread 48 %) | not re-measured yet (phone locked) |
+| Idle on screen: `day_inputs` writes to the account | 7 rows every ~3.1 s (≈1,160 upserts/h, each one a broadcast) | 0 (none in 52 s after launch) |
+| Idle on screen: AsyncStorage rewrites | `habyss_day_memory` + manifest every ~3.1 s | — |
+
+Cause of the idle loop (fixed in 94e85bba): jsonb gives objects back in its own key order; the raw-text comparison in
+lib/dayInputsSync.ts took the phone's own reordered copy for a change → rewrote it → day memory saved again → sent again
+→ the account's broadcast started the next sync (1.5 s settle + sync + 1.5 s ≈ 3.1 s).
