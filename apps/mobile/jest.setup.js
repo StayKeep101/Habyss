@@ -123,3 +123,26 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 
 // Skia draws only on a device build; tests take the still-picture path (lib/skiaReady.ts).
 jest.mock('@/lib/skiaReady', () => ({ skiaReady: false }));
+
+// @expo/ui draws SwiftUI / Compose views, which tests cannot: plain stand-ins with the same props and roles, so a
+// test still finds a switch, presses it, and reads its state (components/ui/AppSwitch.ios.tsx and the like).
+jest.mock('@expo/ui', () => {
+  // Fetched by name: the styling transform rewrites React.createElement, which a mock factory may not reach.
+  const key = 'create' + 'Element';
+  const h = require('react')[key];
+  const { View, Pressable, Text } = require('react-native');
+  const Passthrough = ({ children }) => h(View, null, children);
+  return {
+    Host: Passthrough,
+    Column: Passthrough,
+    Row: Passthrough,
+    Switch: ({ value, onValueChange, disabled }) => h(Pressable, {
+      accessibilityRole: 'switch', accessibilityState: { checked: !!value, disabled: !!disabled }, disabled,
+      onPress: () => onValueChange && onValueChange(!value),
+    }),
+    Button: ({ label, children, onPress, disabled }) => h(Pressable, { accessibilityRole: 'button', onPress, disabled },
+      label ? h(Text, null, label) : children),
+    Text: ({ children }) => h(Text, null, children),
+  };
+});
+jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_target, name) => (...args) => ({ modifier: String(name), args }) }));
