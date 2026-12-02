@@ -1,8 +1,9 @@
 import React from 'react';
-import { Image, Text, type ImageStyle, type StyleProp, type TextStyle } from 'react-native';
+import { Image, Platform, Text, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 // Ionicons alone: the package root imports every icon set and ships all their fonts (about 3 MB more).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Control } from '@/theme/designSystem';
+import { sfSymbolFor } from '@/lib/sfSymbols';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 export type AppIconProps = Omit<React.ComponentProps<typeof Ionicons>, 'name'> & {
@@ -77,7 +78,16 @@ function Icon({ name = 'ellipse-outline', size = Control.icon, filled, ...props 
     const candidate = filled ? solidIcon(named) : named;
     const resolved = Ionicons.glyphMap && !Object.hasOwn(Ionicons.glyphMap, candidate)
         ? 'ellipse-outline' : candidate as IconName;
-    return <Ionicons {...props} name={resolved} size={size} />;
+    const glyph = <Ionicons {...props} name={resolved} size={size} />;
+    // On iPhone an interface icon is the system's own SF Symbol (lib/sfSymbols.ts): the weight of the text beside it,
+    // drawn by iOS. One with no symbol yet, or one the system does not have, stays the Ionicons glyph.
+    const symbol = Platform.OS === 'ios' && resolved !== 'ellipse-outline' ? sfSymbolFor(resolved) : undefined;
+    if (!symbol) return glyph;
+    const { SymbolView } = require('expo-symbols') as typeof import('expo-symbols');
+    return (
+        <SymbolView name={symbol as never} size={Number(size)} tintColor={props.color} resizeMode="scaleAspectFit" fallback={glyph}
+            style={[{ width: Number(size), height: Number(size) }, props.style as StyleProp<ViewStyle>]} />
+    );
 }
 
 // Preserve the name type used by existing icon pickers and configuration lists.
