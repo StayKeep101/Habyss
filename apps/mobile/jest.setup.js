@@ -174,3 +174,19 @@ jest.mock('@expo/ui/community/datetime-picker', () => {
   const DateTimePicker = ({ testID, value, mode }) => h(View, { testID, accessibilityLabel: `${mode} picker`, accessibilityValue: { text: String(value) } });
   return { DateTimePicker, default: DateTimePicker };
 });
+
+jest.mock('@expo/ui/community/menu', () => {
+  const key = 'create' + 'Element';
+  const React = require('react');
+  const h = React[key];
+  const { View, Pressable, Text } = require('react-native');
+  // The system menu: its trigger, then each action as a button, so a test can press one by its title.
+  const MenuView = React.forwardRef(({ children, actions = [], onPressAction }, ref) => {
+    React.useImperativeHandle(ref, () => ({ show: () => undefined }));
+    return h(View, null, children, actions.map(action => h(Pressable, {
+      key: action.id ?? action.title, accessibilityRole: 'menuitem', accessibilityLabel: action.title,
+      onPress: () => onPressAction && onPressAction({ nativeEvent: { event: action.id ?? action.title } }),
+    }, h(Text, null, action.title))));
+  });
+  return { MenuView, default: MenuView };
+});
