@@ -190,3 +190,14 @@ jest.mock('@expo/ui/community/menu', () => {
   });
   return { MenuView, default: MenuView };
 });
+
+jest.mock('@expo/ui/swift-ui', () => {
+  const key = 'create' + 'Element';
+  const h = require('react')[key];
+  const { View } = require('react-native');
+  // The system sheet: what it holds, only while it is presented; RN content hosted in SwiftUI is just itself.
+  return {
+    BottomSheet: ({ isPresented, children }) => (isPresented ? h(View, { accessibilityViewIsModal: true }, children) : null),
+    RNHostView: ({ children }) => children,
+  };
+});

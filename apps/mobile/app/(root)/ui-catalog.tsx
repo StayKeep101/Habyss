@@ -37,7 +37,7 @@ const SAMPLE_SERIES: ChartPoint[] = Array.from({ length: 14 }, (_, index) => ({
  */
 export default function UICatalog() {
     // ?show=51,52: only those pieces, to look at them without scrolling (components/Catalog/Specimen.tsx).
-    const { show } = useLocalSearchParams<{ show?: string }>();
+    const { show, open } = useLocalSearchParams<{ show?: string; open?: string }>();
     const shownOnly = show ? show.split(',').map(Number).filter(Number.isFinite) : null;
     const t = useTokens();
     const [on, setOn] = useState(true);
@@ -50,7 +50,8 @@ export default function UICatalog() {
     const [done, setDone] = useState(false);
     const [taskDone, setTaskDone] = useState(true);
     const [modal, setModal] = useState(false);
-    const [sheet, setSheet] = useState(false);
+    // ?open=sheet: the sample sheet opens with the page, to look at it without a tap.
+    const [sheet, setSheet] = useState(open === 'sheet');
     // Motion demos: replay remounts them, change moves their value.
     const [replay, setReplay] = useState(0);
     const [level, setLevel] = useState(0.62);
