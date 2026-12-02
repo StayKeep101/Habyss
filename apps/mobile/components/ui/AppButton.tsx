@@ -4,8 +4,7 @@ import { AppIcon as Ionicons } from '@/components/ui/AppIcon';
 import { Colors } from '@/theme/colors';
 import { useTheme } from '@/context/ThemeContext';
 import { Control, Elevation, Radius, Spacing, Typography } from '@/theme/designSystem';
-import { MatteSurface } from './MatteSurface';
-import { LinearGradient } from 'expo-linear-gradient';
+import { GlassSurface } from './GlassSurface';
 import { useAccentGradient } from '@/context/AccentContext';
 import { useUISound } from '@/hooks/useUISound';
 
@@ -27,9 +26,8 @@ interface AppButtonProps {
 }
 
 /**
- * The one button. Matte, like every surface in the app. `primary` is the one
- * exception, for the single action a page is for: solid in the accent's
- * gradient with white words, drawn as HoldButton draws it. `ghost` is just the
+ * The one button: Liquid Glass where the phone has it, matte elsewhere (GlassSurface). `primary` is for the single
+ * action a page is for: the glass tinted in the accent, with its words in the accent's ink. `ghost` is just the
  * words; `danger` is matte with red words.
  */
 export const AppButton: React.FC<AppButtonProps> = ({
@@ -60,13 +58,9 @@ export const AppButton: React.FC<AppButtonProps> = ({
             {variant === 'ghost'
                 ? <ViewRow compact={compact}>{inner}</ViewRow>
                 : variant === 'primary'
-                ? (
-                    <View style={[styles.button, styles.primary, compact && styles.compact, compact && styles.compactRound]}>
-                        <LinearGradient colors={buttonColors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-                        {inner}
-                    </View>
-                )
-                : <MatteSurface radius={compact ? Radius.pill : Radius.control} level="control" style={[styles.button, compact && styles.compact]}>{inner}</MatteSurface>}
+                // The one main action: glass in the accent (the system's prominent button), matte in it where there is no glass.
+                ? <GlassSurface radius={compact ? Radius.pill : Radius.control} tint={buttonColors[0]} style={[styles.button, compact && styles.compact]}>{inner}</GlassSurface>
+                : <GlassSurface radius={compact ? Radius.pill : Radius.control} style={[styles.button, compact && styles.compact]}>{inner}</GlassSurface>}
         </TouchableOpacity>
     );
 };

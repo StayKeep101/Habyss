@@ -2,8 +2,8 @@ import { ActivityIndicator, StyleProp, StyleSheet, Text, TouchableOpacity, View,
 import { AppIcon as Ionicons } from '@/components/ui/AppIcon';
 import { Colors } from '@/theme/colors';
 import { useTheme } from '@/context/ThemeContext';
-import { Control, FontFamily } from '@/theme/designSystem';
-import { MatteSurface } from './MatteSurface';
+import { Control, Elevation, FontFamily } from '@/theme/designSystem';
+import { GlassSurface } from './GlassSurface';
 import { useUISound } from '@/hooks/useUISound';
 
 interface IconButtonProps {
@@ -35,14 +35,14 @@ export function IconButton({ icon, label, onPress, disabled, loading, size = Con
             accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled || !!loading, busy: !!loading }}
             hitSlop={diameter < Control.hitTarget ? (Control.hitTarget - diameter) / 2 : undefined}
             style={[{ opacity: disabled ? 0.5 : 1 }, style]}>
-            <MatteSurface radius={diameter / 2} level="control" elevation={floating ? 'floating' : undefined} style={{ width: diameter, height: diameter }}>
+            <GlassSurface radius={diameter / 2} style={[{ width: diameter, height: diameter }, floating ? Elevation.control : null]}>
                 {/* Centred on the disc itself, not on a line of text: a glyph's
                     line height is taller than the glyph and pushed it down. */}
                 <View pointerEvents="none" style={styles.centre}>
                     {loading ? <ActivityIndicator size="small" color={tint} />
                         : <Ionicons filled name={icon} size={size} color={tint} style={{ width: size, height: size, lineHeight: size, textAlign: 'center' }} />}
                 </View>
-            </MatteSurface>
+            </GlassSurface>
             {badge ? (
                 <View pointerEvents="none" style={[styles.badge, { backgroundColor: colors.error, borderColor: colors.background }]}>
                     <Text style={styles.badgeText}>{badge > 9 ? '9+' : badge}</Text>

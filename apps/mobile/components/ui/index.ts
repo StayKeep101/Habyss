@@ -7,6 +7,7 @@
  *   SheetScreen    a pushed page with its header (title, back)
  *   ModalHeader    the header of a modal or sheet
  *   MatteSurface   the one matte surface (gradient, edge, shadow) every piece is drawn with
+ *   GlassSurface   a button's surface: Liquid Glass where the phone has it (iOS 26+), MatteSurface elsewhere
  *   VoidCard       the card (MatteSurface at card size)
  *   SheetSection   a titled group inside a sheet
  *   SectionTitle   the heading over a section: large, bold, sentence case (the Stats-tab look)
@@ -141,3 +142,4 @@ export { IrisFade } from './IrisFade';
 
 export { Segmented, type SegmentedOption } from './Segmented';
 export { MenuPicker } from './MenuPicker';
+export { GlassSurface } from './GlassSurface';
