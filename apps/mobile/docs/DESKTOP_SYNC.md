@@ -115,13 +115,12 @@ A task shared by a friend is the friend's row. You may edit the plan, but `statu
 
 Desktop parity, in priority order. Each rule lives in one `lib/` file on mobile. **Port the function, don't re-derive the rule**, or the numbers will differ between devices.
 
-1. **Today / timeline** (`lib/dayFlow.ts`, `docs/timeline-rules.md`). The day starts at wake time:
-   - meals and calendar events never move;
-   - tasks come before habits; tasks are ordered by deadline, then urgency, then difficulty; habits by urgency, then difficulty;
-   - something set to an exact time stays at its time (shown with a lock);
-   - something too long for the gap before a fixed block splits into "1 of 2" / "2 of 2";
-   - swipe to reschedule, or finish early, lays out what's left from that moment;
-   - **Auto-reschedule** (a setting, default on). Off means everything with a time keeps it and nothing is laid out again; untimed things are placed once in free time.
+1. **Today / timeline** (`lib/dayFlow.ts`, `docs/timeline-rules.md`). A plain calendar:
+   - meals and calendar events sit at their times (a meal a class covers goes to the nearest free time);
+   - every habit and task with a time sits at that time for its whole length, ticked or not;
+   - what has no time waits in **Anytime**, by name, off the line;
+   - nothing is ever moved for you. Auto-reschedule (packing, splitting, re-laying after a tick, cutting at bedtime) was
+     retired on 2026-12-02: the app moving things on its own made the day hard to follow;
    - Default lengths: task 90 min, habit 30 min.
 2. **Habits.** A recurrence rule, done/not done or an amount, and reminders. A habit's state today (`focusing` | `paused` | `done` | `skipped` | `focus-now` | `open`) comes only from `habitStatus` in `lib/habitStatus.ts`.
 3. **Goals.** Habits with `is_goal`, with linked habits, tasks and milestones. Progress, pace and forecast come from `goalInsights` (`lib/goalInsights.ts`). A goal reached is celebrated once.

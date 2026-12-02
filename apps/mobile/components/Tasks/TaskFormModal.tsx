@@ -1,12 +1,10 @@
-import { AnchorPicker } from '@/components/Create/AnchorPicker';
-import { anchorLabel, type HabitAnchor } from '@/lib/habitAnchor';
+import { type HabitAnchor } from '@/lib/habitAnchor';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useAutoReschedule } from '@/context/AppSettingsContext';
 import { DEFAULT_LENGTH } from '@/lib/dayFlow';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AppIcon as Ionicons } from '@/components/ui/AppIcon';
 import { ComposerModal } from '@/components/Create/ComposerModal';
-import { TimeRange, endTime, nextHour } from '@/components/Create/TimeRange';
+import { TimeRange, endTime } from '@/components/Create/TimeRange';
 import { lengthLabel } from '@/lib/dayFlow';
 import { ModalHeader } from '@/components/ui/ModalHeader';
 import { ShareButton } from '@/components/Common/ShareButton';
@@ -52,13 +50,6 @@ interface Props {
     /** Mounted on a page: the day a new task starts on. */
     dueDate?: string;
 }
-
-const TIMING: { id: 'exact' | 'flexible' | 'link'; label: string }[] = [
-    { id: 'flexible', label: 'Anytime' },
-    { id: 'exact', label: 'Exact time' },
-    // Right before or after a class, a meal, an event, a task or a habit (lib/habitAnchor.ts), as a habit can.
-    { id: 'link', label: 'Link' },
-];
 
 
 interface Draft {
@@ -137,7 +128,6 @@ export const TaskFormModal: React.FC<Props> = ({ visible, onClose, onSaved, task
     const isLight = theme === 'light';
     const { primary: accent, foreground: accentText } = useAccentGradient();
     // Off, nothing moves: Exact, Urgency and Difficulty are not asked.
-    const autoReschedule = useAutoReschedule();
     const { selectionFeedback, successFeedback } = useHaptics();
 
     const [eventVisible, setEventVisible] = useState(false);
@@ -146,7 +136,6 @@ export const TaskFormModal: React.FC<Props> = ({ visible, onClose, onSaved, task
     const [edits, setEdits] = useState<Partial<Draft>>({});
     const [openRow, setOpenRow] = useState<string | null>(null);
     // Time → Link chosen, before anything is linked.
-    const [linking, setLinking] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     /** A row the opener asked for, and the one this session actually opened on. */
@@ -172,7 +161,6 @@ export const TaskFormModal: React.FC<Props> = ({ visible, onClose, onSaved, task
         setText(current?.title ?? prefill);
         setPrefill('');
         setEdits({});
-        setLinking(false);
         // Whatever the opener asked to land on, or nothing.
         setOpenRow(requestedRow);
         setOpenedWith(requestedRow);
@@ -250,8 +238,8 @@ export const TaskFormModal: React.FC<Props> = ({ visible, onClose, onSaved, task
                 dueDate: draft.dueDate,
                 // A deadline before the planned day means nothing: the day is the deadline.
                 deadline: draft.deadline && draft.dueDate && draft.deadline > draft.dueDate ? draft.deadline : undefined,
-                // Flexible has no time of day: the timeline places it, so a time it once had is cleared.
-                dueTime: exact ? draft.dueTime : undefined,
+                // Its time as given (none: Anytime). Nothing moves it.
+                dueTime: draft.dueTime,
                 // Only means something with a time of day.
                 flexible: draft.dueTime ? draft.flexible !== false : undefined,
                 estimatedMinutes: draft.estimate,
@@ -261,7 +249,7 @@ export const TaskFormModal: React.FC<Props> = ({ visible, onClose, onSaved, task
                 alerts: draft.alerts ?? [],
                 reminder: draft.reminder,
                 locationReminders: draft.places,
-                anchor: linked && draft.anchor?.to.trim() ? draft.anchor : null,
+                anchor: null,
             };
             if (current) await updateTask(current.id, input);
             else {
@@ -292,10 +280,6 @@ export const TaskFormModal: React.FC<Props> = ({ visible, onClose, onSaved, task
     const toFriday = (5 - new Date().getDay() + 7) % 7;
     // A task is done or it is not: no counts or timers to fill in first.
     const canSave = !!text.trim();
-    // At an exact time (it stays there), or flexible (the timeline places it; no time of day).
-    // With Auto-reschedule off the day is a plain calendar: every time is kept.
-    const linked = autoReschedule && (linking || !!draft.anchor?.to.trim());
-    const exact = !linked && (!autoReschedule || draft.flexible === false);
     const items: DetailItem[] = [
         {
             id: 'due', icon: 'calendar-outline', label: 'Do it on', value: shortDate(draft.dueDate),
@@ -342,37 +326,19 @@ export const TaskFormModal: React.FC<Props> = ({ visible, onClose, onSaved, task
             ),
         },
         {
-            id: 'time', icon: linked && draft.anchor?.to.trim() ? 'link-outline' : 'time-outline', label: 'Time',
-            value: linked
-                ? (draft.anchor?.to.trim() ? anchorLabel(draft.anchor) : undefined)
-                : exact
-                ? (draft.dueTime ? `${draft.estimate ? `${draft.dueTime} → ${endTime(draft.dueTime, draft.estimate)}` : draft.dueTime}` : undefined)
+            // Its time, kept: the day is a plain calendar and nothing moves it. No time: it waits in Anytime.
+            id: 'time', icon: 'time-outline', label: 'Time',
+            value: draft.dueTime
+                ? (draft.estimate ? `${draft.dueTime} → ${endTime(draft.dueTime, draft.estimate)}` : draft.dueTime)
                 : draft.estimate ? `Anytime · ${lengthLabel(draft.estimate)}` : undefined,
             content: (
-                <>
-                    {/* May the timeline move it, does it stay at its time, or does it go with something else in the day?
-                        Not asked when nothing moves (Auto-reschedule off). */}
-                    {autoReschedule ? (
-                    <Choices options={TIMING} value={linked ? 'link' : exact ? 'exact' : 'flexible'} accent={accent}
-                        onChange={id => {
-                            setLinking(id === 'link');
-                            if (id === 'link') change({ flexible: true, dueTime: undefined });
-                            else change(id === 'exact' ? { flexible: false, dueTime: draft.dueTime ?? nextHour(), anchor: null } : { flexible: true, dueTime: undefined, anchor: null });
-                        }} />
-                    ) : null}
-                    {linked ? (
-                        <AnchorPicker value={draft.anchor} accent={accent} onChange={anchor => change({ anchor })} />
-                    ) : (
-                    <TimeRange
-                        lengthOnly={!exact}
-                        start={draft.dueTime}
-                        minutes={draft.estimate}
-                        accent={accent}
-                        startLabel="Due at"
-                        onChange={next => change({ dueTime: next.start, estimate: next.minutes })}
-                    />
-                    )}
-                </>
+                <TimeRange
+                    start={draft.dueTime}
+                    minutes={draft.estimate}
+                    accent={accent}
+                    startLabel="Due at"
+                    onChange={next => change({ dueTime: next.start, estimate: next.minutes })}
+                />
             ),
         },
         {

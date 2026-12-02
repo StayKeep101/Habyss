@@ -8,7 +8,7 @@ vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: (cmd: stri
 import { planSlots, usePlanPublisher } from './usePlanPublisher';
 
 const item = (id: string, over: Partial<TodayItem> = {}): TodayItem => ({ id, kind: 'habit', title: id, done: false, skipped: false, start: 600, end: 630, state: 'later', locked: false, ...over });
-const today = (items: TodayItem[]): Today => ({ day: '2026-11-26', items, current: null, next: null, done: 0, total: 0, tasksDone: 0, tasksTotal: 0, listedDone: 0, listedTotal: 0, streak: 0, signedIn: true, window: { wake: 480, sleep: 1380 } });
+const today = (items: TodayItem[]): Today => ({ day: '2026-11-26', items, anytime: [], current: null, next: null, done: 0, total: 0, tasksDone: 0, tasksTotal: 0, listedDone: 0, listedTotal: 0, streak: 0, signedIn: true, window: { wake: 480, sleep: 1380 } });
 afterEach(() => { cleanup(); sent.length = 0; });
 
 describe('the plan sent to the pill', () => {

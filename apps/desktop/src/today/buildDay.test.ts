@@ -11,8 +11,8 @@ const task = (id: string, over: Partial<TaskRow> = {}): TaskRow => ({ id, user_i
 const event = { id: 'E1', title: 'School', start: 14 * 60, minutes: 60 };
 const meals = { breakfast: { id: 'breakfast', on: false, time: '07:30', minutes: 20 }, lunch: { id: 'lunch', on: true, time: '12:00', minutes: 30 }, supper: { id: 'supper', on: false, time: '18:30', minutes: 45 } };
 const data = (inputs: Record<string, unknown> = {}): CloudData => ({
-    habits: [habit('read', { name: 'Read' })],
-    tasks: [task('ship', { title: 'Ship' })],
+    habits: [habit('read', { name: 'Read', start_time: '09:00' })],
+    tasks: [task('ship', { title: 'Ship', due_time: '10:00' })],
     completions: [],
     day_inputs: { day_window: { wake: '08:00', sleep: '23:30' }, meals, [`events:${DAY}`]: [event], 'travel:#2026-11-26#E1': { before: 30, after: 30 }, ...inputs },
 });
@@ -25,7 +25,7 @@ describe('buildDay', () => {
             habits: [rowToHabit(d.habits[0])], tasks: [rowToTask(d.tasks[0])], done: {}, doneTimes: {}, day: DAY, today: DAY,
             meals: [{ id: 'lunch', name: 'Lunch', start: 720, minutes: 30 }], events: [event], travel: { '#2026-11-26#E1': { before: 30, after: 30 } },
             flexibleMeals: false, rescheduled: {}, ended: {},
-        }), 600, { wake: 480, sleep: 1410, peak: null }, { auto: true });
+        }), 600, { wake: 480, sleep: 1410, peak: null });
         expect(day.items.map(i => [i.id, i.start, i.end])).toEqual(expected.timeline.map(i => [i.id, i.start, i.end]));
         expect(day.window).toEqual({ wake: 480, sleep: 1410 });
     });
@@ -88,8 +88,8 @@ describe('buildDay', () => {
         const d = data();
         d.tasks = [...d.tasks, task('later', { title: 'Later', due_date: '2026-11-27', status: 'done', completed_at: at(9).toISOString() })];
         const today = buildDay(d, { date: DAY, now: at(10), signedIn: true });
-        expect(today.items.some(i => i.id === 'later')).toBe(false);
+        expect([...today.items, ...today.anytime].some(i => i.id === 'later')).toBe(false);
         const tomorrow = buildDay(d, { date: '2026-11-27', now: at(10), signedIn: true });
-        expect(tomorrow.items.some(i => i.id === 'later')).toBe(true);
+        expect([...tomorrow.items, ...tomorrow.anytime].some(i => i.id === 'later')).toBe(true);
     });
 });

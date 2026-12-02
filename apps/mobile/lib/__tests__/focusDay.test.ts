@@ -9,9 +9,9 @@ const lunch: FlowInput = { id: 'meal:lunch', kind: 'meal', title: 'Lunch', start
 
 describe('focusing all day', () => {
     it('goes to the next habit or task, skipping the one just finished', () => {
-        const flow = flowDay([job('essay', 30), job('email', 20)], 600, window);
-        // Tied on every rule: by name, email first.
+        const flow = flowDay([job('essay', 30, { start: 620 }), job('email', 20, { start: 600 })], 600, window);
         expect(nextStep(flow, 600)?.item.id).toBe('email');
+        // A habit or task can start straight away, before its time: never a wait.
         expect(nextStep(flow, 600, 'email')).toMatchObject({ item: { id: 'essay' }, wait: false });
     });
     it('makes a meal a step of its own, waiting for it when it has not started', () => {
@@ -20,7 +20,7 @@ describe('focusing all day', () => {
         expect(nextStep(flowDay([lunch], 730, window), 730)).toMatchObject({ item: { id: 'meal:lunch' }, wait: false });
     });
     it('a gap before the next thing is free time, from when the last thing ended', () => {
-        const flow = flowDay([lunch, job('essay', 30, { kept: { start: 660, end: 690 } })], 700, window);
+        const flow = flowDay([lunch, job('essay', 30, { start: 660 })], 700, window);
         expect(nextStep(flow, 700)).toMatchObject({ item: { id: 'meal:lunch' }, freeFrom: 690 });
         expect(nextStep(flowDay([lunch], 730, window), 730)?.freeFrom).toBeUndefined();
     });

@@ -13,8 +13,11 @@ interface AppSettings {
     soundsEnabled: boolean;
     /** No longer used: music plays only in Focus now (lib/focusMusic.ts). Kept so saved settings still read. */
     musicEnabled: boolean;
-    /** The timeline moves habits and tasks for you (lib/dayFlow.ts); off, everything stays at its time. */
-    autoReschedule: boolean;
+    /**
+     * Retired (2026-12-02): the timeline no longer moves anything for you; everything stays at its time. Always false,
+     * and stored so: the desktop still reads it as its `auto_reschedule` day setting (lib/dayInputs.ts).
+     */
+    autoReschedule: false;
     /** After a habit is ticked by hand, a card asks how it went (components/Habit/HabitThoughtPopup.tsx). */
     askThoughts: boolean;
     notificationsEnabled: boolean;
@@ -29,7 +32,6 @@ interface AppSettings {
 
 interface AppSettingsContextType extends AppSettings {
     setHapticsEnabled: (enabled: boolean) => void;
-    setAutoReschedule: (enabled: boolean) => void;
     setAskThoughts: (enabled: boolean) => void;
     setSoundsEnabled: (enabled: boolean) => void;
     setMusicEnabled: (enabled: boolean) => void;
@@ -49,7 +51,7 @@ const defaultSettings: AppSettings = {
     hapticsEnabled: true,
     soundsEnabled: true,
     musicEnabled: true,
-    autoReschedule: true,
+    autoReschedule: false,
     askThoughts: true,
     notificationsEnabled: true,
     aiPersonality: 'friendly',
@@ -64,14 +66,6 @@ const defaultSettings: AppSettings = {
 const AppSettingsContext = createContext<AppSettingsContextType | undefined>(undefined);
 
 const STORAGE_KEY = 'app_settings';
-
-/** Whether the timeline moves things, read outside any screen (the Live Activity, widgets). */
-export async function readAutoReschedule(): Promise<boolean> {
-    try {
-        const stored = await AsyncStorage.getItem(STORAGE_KEY);
-        return stored ? JSON.parse(stored).autoReschedule !== false : true;
-    } catch { return true; }
-}
 
 export const AppSettingsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const [settings, setSettings] = useState<AppSettings>(defaultSettings);
@@ -91,9 +85,10 @@ export const AppSettingsProvider: React.FC<{ children: ReactNode }> = ({ childre
             try {
                 const stored = await AsyncStorage.getItem(STORAGE_KEY);
                 const parsed = stored ? JSON.parse(stored) : {};
-                latest.current = { ...defaultSettings, ...parsed, ...early.current };
+                latest.current = { ...defaultSettings, ...parsed, ...early.current, autoReschedule: false };
                 setSettings(latest.current);
-                if (Object.keys(early.current).length) void saveSettings(latest.current);
+                // Auto-reschedule switched on before it was retired: stored off, once, so the desktop stops moving things too.
+                if (Object.keys(early.current).length || parsed.autoReschedule !== false) void saveSettings(latest.current);
             } catch (e) {
                 console.error('Failed to load settings:', e);
                 // Unknown settings are not proof that App Lock is off.
@@ -122,7 +117,7 @@ export const AppSettingsProvider: React.FC<{ children: ReactNode }> = ({ childre
     const saveSettings = async (newSettings: AppSettings) => {
         try {
             await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(newSettings));
-            // Auto-reschedule shapes the day, which the desktop builds too (only that field is synced).
+            // Synced: the personal stores, and the retired auto_reschedule row (always false) the desktop still reads.
             (require('@/lib/dayInputsSync') as typeof import('@/lib/dayInputsSync')).markDayInputsDirty('app_settings');
         } catch (e) {
             console.error('Failed to save settings:', e);
@@ -131,10 +126,6 @@ export const AppSettingsProvider: React.FC<{ children: ReactNode }> = ({ childre
 
     const setHapticsEnabled = (enabled: boolean) => {
         void commit({ hapticsEnabled: enabled });
-    };
-
-    const setAutoReschedule = (enabled: boolean) => {
-        void commit({ autoReschedule: enabled });
     };
 
     const setAskThoughts = (enabled: boolean) => {
@@ -205,7 +196,6 @@ export const AppSettingsProvider: React.FC<{ children: ReactNode }> = ({ childre
             value={{
                 ...settings,
                 setHapticsEnabled,
-                setAutoReschedule,
                 setAskThoughts,
                 setSoundsEnabled,
                 setMusicEnabled,
@@ -249,7 +239,3 @@ export const useGlobalHaptics = () => {
     };
 };
 
-/** Whether the timeline moves things for you; on wherever there are no settings yet (tests, early screens). */
-export function useAutoReschedule(): boolean {
-    return useContext(AppSettingsContext)?.autoReschedule !== false;
-}

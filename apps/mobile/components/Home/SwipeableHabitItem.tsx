@@ -21,7 +21,7 @@ import { useTheme } from '@/context/ThemeContext';
 import { useAccentGradient } from '@/context/AccentContext';
 import { Habit } from '@/lib/habitsSQLite';
 import { useRouter } from 'expo-router';
-import { RoadMapCardSize, useAutoReschedule } from '@/context/AppSettingsContext';
+import { RoadMapCardSize } from '@/context/AppSettingsContext';
 import { VoidCard } from '@/components/ui/VoidCard';
 import { FocusPill } from '@/components/ui/FocusPill';
 import { Radius } from '@/theme/designSystem';
@@ -120,10 +120,8 @@ const SwipeableHabitItemComponent: React.FC<SwipeableHabitItemProps> = ({
   const sideSub = isSmall ? 10 : (isBig ? 12 : 11);
   const measure = measurementFor(habit);
   const block = habit.durationMinutes ? formatDuration(habit.durationMinutes * 60, true) : null;
-  // A time of day only when it keeps one: exact, or every time when the day is a plain calendar
-  // (Auto-reschedule off). Flexible has none: the timeline places it.
-  const autoReschedule = useAutoReschedule();
-  const startTime = habit.startTime && (habit.flexible === false || !autoReschedule) ? habit.startTime : undefined;
+  // Its time, always: the day is a plain calendar and nothing moves it.
+  const startTime = habit.startTime || undefined;
   const when = startTime ? (measure.kind !== 'timer' && block ? `${startTime} · ${block}` : startTime) : null;
   const amount = measure.kind === 'timer' ? formatDuration(measure.target * measure.secondsPerUnit, true)
     : measure.kind === 'counter' ? `${measure.target} ${habit.unit}`

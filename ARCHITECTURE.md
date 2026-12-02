@@ -92,7 +92,8 @@ backed up whole (`personalBackup`). Not synced live.
 (server table, 4 query sites per sync) → MCP can read/add → review notices (`brainDumpReview`).
 
 ### Day settings (timeline inputs)
-Wake/sleep, meals, travel, day memory, ended early, reschedules, peak hours, auto-reschedule, published calendar events:
+Wake/sleep, meals, travel, day memory, ended early, reschedules, peak hours, published calendar events (`auto_reschedule`
+is still sent, always false, for older Mac builds; it is no longer read):
 AsyncStorage stores → `lib/dayInputs.ts rowsFromStores` → `day_inputs` table one row per key (latest write wins) →
 `storesFromRows` on other devices. Mac reads the same keys (`buildDay.ts flowFor`).
 

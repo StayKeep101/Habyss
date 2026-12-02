@@ -61,7 +61,7 @@ import { useMeals, useMealsFlexible } from '@/hooks/useMeals';
 import { useDayMemory } from '@/hooks/useDayMemory';
 import { useDoneTimes } from '@/hooks/useDoneTimes';
 import { markSeen, memoryReady, rememberFlow } from '@/lib/dayMemory';
-import { planAlert, schedulePlanAlert } from '@/lib/planAlerts';
+import { schedulePlanAlert } from '@/lib/planAlerts';
 import { setTodayFlow } from '@/lib/scheduledActivities';
 import { burstMarks, habitDone, taskEarned } from '@/lib/marksOrbs';
 import { speedForTask, speedLabel } from '@/lib/taskSpeed';
@@ -126,7 +126,7 @@ const CalendarScreen = () => {
     const isLight = theme === 'light';
     const { primary: accentColor } = useAccentGradient();
     const { lightFeedback, selectionFeedback, successFeedback, mediumFeedback } = useHaptics();
-    const { cardSize, autoReschedule } = useAppSettings();
+    const { cardSize } = useAppSettings();
     const { activeHabitId, isRunning: isFocusRunning, isPaused: isFocusPaused, totalDuration } = useFocusSession();
     // Friends focusing with you show on the card of what you are focusing on.
     const focusingNow = isFocusRunning || isFocusPaused;
@@ -899,7 +899,7 @@ const CalendarScreen = () => {
             rescheduled, ended,
         });
     }, [habitsStore, tasks, completions, selectedDate, clock, meals, calendarEvents, eventTravel, flexibleMeals, memory, doneTimes, rescheduled, ended]);
-    const flow = useMemo(() => flowDay(flowItems, flowNow, flowWindow, { auto: autoReschedule }), [flowItems, flowNow, flowWindow, autoReschedule]);
+    const flow = useMemo(() => flowDay(flowItems, flowNow, flowWindow), [flowItems, flowNow, flowWindow]);
     // Whether this flow was built from everything it needs: the stored layout,
     // the tick times and the waking day. Saving one built before they arrived
     // is what once moved every ticked thing to the morning after a reload.
@@ -921,17 +921,15 @@ const CalendarScreen = () => {
         const shown = new Set(flowItems.map(item => item.id));
         return flowInputs({ habits: [], tasks: tasks.filter(task => task.status === 'open' && task.deadline === day && !shown.has(task.id)), done: {} });
     }, [tasks, selectedDate, flowItems]);
-    // Today's flow is remembered as it changes, and Echo is told when the
-    // thing you are on would run out, so it can say where it went.
+    // Today's flow is remembered as it changes (what was done, where it was, for Echo and the day's review).
+    // Nothing on it is ever moved for you, so there is no "the plan moved" to tell: a booked one is cleared.
     useEffect(() => {
         if (flowNow === null || !flowComplete) return;
-        // Nothing is moved to another day: a full day is fitted by cutting the
-        // biggest things short (lib/dayFlow.ts), and a task not done stays open.
         rememberFlow(localDateKey(selectedDate), flow, flowNow);
-        void schedulePlanAlert(planAlert(flowItems, flow, flowNow, flowWindow));
+        void schedulePlanAlert(null);
         // The Lock Screen card follows this timeline, the one truth.
         setTodayFlow(localDateKey(selectedDate), flow);
-    }, [flow, flowItems, flowNow, flowWindow, selectedDate, flowComplete]);
+    }, [flow, flowNow, selectedDate, flowComplete]);
     // The strip at the top shows the same day as the timeline: placed things included.
     const stripPlan = useMemo(() => ({
         ...dayPlan.plan,
@@ -1204,10 +1202,10 @@ const CalendarScreen = () => {
                                     go at once instead of fading out over the new ones (two days on top of each other, flickering).
                                     One timeline per day: another day replaces this one at once, with nothing fading or gliding
                                     (rows of two days animating together read as broken). Only the first day the page opens on rises in. */}
-                                <DayTimeline appear={daySwitched ? 'instant' : 'rise'} flow={shownFlow} day={localDateKey(selectedDate)} now={flowNow} moved={flowNow !== null ? memory.moved : undefined} scrubbing={scrubbing}
+                                <DayTimeline appear={daySwitched ? 'instant' : 'rise'} flow={shownFlow} day={localDateKey(selectedDate)} now={flowNow} scrubbing={scrubbing}
                                     wake={flowWindow.wake} sleep={flowWindow.sleep} dueToday={dueToday}
                                     onToggle={toggleFlowItem} onOpen={openFlowItem} onFocus={focusFlowItem}
-                                    onPin={dayPlan.isToday ? holdFlowItem : undefined} why={flowNow !== null ? memory.why : undefined}
+                                    onPin={dayPlan.isToday ? holdFlowItem : undefined}
                                     // Held and dragged: only to the bin (the + turns into it) to delete. Held still: pin it.
                                     onDrag={(phase, item, x, y) => {
                                         if (item.kind === 'habit') {

@@ -10,37 +10,19 @@ const window = { wake: 7 * 60, sleep: 23 * 60 };
 const placed = (habits: Habit[], events: { id: string; title: string; start: number; minutes: number }[], extra: Record<string, unknown> = {}) =>
     flowDay(flowInputs({ habits, tasks: [], done: {}, events, ...extra }), null, window).timeline.find(item => item.id === 'study');
 
-describe('a habit held to a class', () => {
-    it('Monday, class at 2 PM: it ends right as the class begins', () => {
-        const row = placed([study()], [{ id: 'm', title: 'ACCT 2010 Accounting Lecture', start: 14 * 60, minutes: 90 }]);
-        expect([row?.start, row?.end, row?.locked]).toEqual([13 * 60, 14 * 60, true]);
-        expect(row?.anchoredTo).toBe('Right before Accounting');
+describe('a habit linked to a class, now that nothing moves (Auto-reschedule retired)', () => {
+    it('stays at its own time, whatever it is linked to', () => {
+        const row = placed([study({ startTime: '09:00' })], [{ id: 'm', title: 'Accounting', start: 14 * 60, minutes: 90 }]);
+        expect([row?.start, row?.end, row?.anchoredTo]).toEqual([9 * 60, 10 * 60, undefined]);
     });
-    it('Thursday, class at noon: it moves with it, nothing to change', () => {
-        const row = placed([study()], [{ id: 't', title: 'Accounting', start: 12 * 60, minutes: 90 }]);
-        expect([row?.start, row?.end]).toEqual([11 * 60, 12 * 60]);
+    it('with no time of its own, it waits in Anytime, never pulled next to the class', () => {
+        const events = [{ id: 'm', title: 'Accounting', start: 14 * 60, minutes: 90 }];
+        expect(placed([study()], events)).toBeUndefined();
+        expect(flowDay(flowInputs({ habits: [study()], tasks: [], done: {}, events }), null, window).anytime.map(item => item.id)).toEqual(['study']);
     });
-    it('a day without the class: an ordinary flexible habit', () => {
-        const row = placed([study()], [{ id: 'x', title: 'Marketing', start: 12 * 60, minutes: 60 }]);
-        expect(row?.locked).toBeFalsy();
-        expect(row?.anchoredTo).toBeUndefined();
-    });
-    it('with travel, it ends before you leave; after, it starts once you are back', () => {
-        const events = [{ id: 'm', title: 'Accounting', start: 14 * 60, minutes: 60 }];
-        const travel = { accounting: { before: 20, after: 15 } };
-        expect(placed([study()], events, { travel })?.end).toBe(14 * 60 - 20);
-        expect(placed([study({ anchor: { to: 'accounting', side: 'after', gap: 30 } })], events, { travel })?.start).toBe(15 * 60 + 15 + 30);
-    });
-    it('after a meal, with a gap', () => {
-        const row = flowDay(flowInputs({ habits: [study({ anchor: { to: 'Lunch', side: 'after', gap: 15 } })], tasks: [], done: {}, meals: [{ id: 'l', name: 'Lunch', start: 12 * 60, minutes: 30 }] }), null, window)
-            .timeline.find(item => item.id === 'study');
-        expect(row?.start).toBe(12 * 60 + 45);
-    });
-    it('pinned at an exact time wins over the class', () => {
-        const row = placed([study({ startTime: '09:00', flexible: false })], [{ id: 'm', title: 'Accounting', start: 14 * 60, minutes: 60 }]);
-        expect(row?.start).toBe(9 * 60);
-        expect(row?.anchoredTo).toBeUndefined();
-    });
+});
+
+describe('where a link would put it (lib/habitAnchor.ts, kept for older data)', () => {
     it('two classes in a day: before the first', () => {
         expect(anchoredStart({ to: 'Accounting', side: 'before', gap: 0 }, 30, [
             { title: 'Accounting tutorial', start: 16 * 60, minutes: 60 }, { title: 'Accounting', start: 10 * 60, minutes: 60 },

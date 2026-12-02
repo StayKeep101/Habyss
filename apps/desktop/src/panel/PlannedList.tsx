@@ -22,7 +22,8 @@ export function PlannedList({ day, onToggle, onSeeAll, amountFor, at = null }: {
   at?: number | null;
 }) {
   const [asking, setAsking] = useState<string | null>(null);
-  const rows = once(day.items.filter(i => at === null || (i.start <= at && at < i.end)));
+  // What has no time (Anytime) is on the list too, but not at a minute read off the day line.
+  const rows = once([...day.items.filter(i => at === null || (i.start <= at && at < i.end)), ...(at === null ? day.anytime ?? [] : [])]);
   const tasks = rows.filter(i => i.kind === 'task'), habits = rows.filter(i => i.kind === 'habit');
   const card = (i: TodayItem & { minutes: number }) => {
     const overdue = late(i, day.day), key = `${i.kind}:${i.id}`;

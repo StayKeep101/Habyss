@@ -23,6 +23,7 @@ const share = (lived: number, from: number, to: number) => Math.max(0, Math.min(
  * - Wake up and Bedtime mark the ends of the day;
  * - the time above the name, Urgent and Hard, the live clock on what is on now, the check ring in the item's colour.
  * Meals, events and travel sit where they are, without a check. Pointing along the day line shows only what is set then.
+ * What has no time sits above the line, in Anytime, as the phone shows it; nothing is ever placed for you.
  */
 export function PlannedTimeline({ day, axis, now, amountFor, onToggle, at = null }: {
   day: Today; axis: Axis; now: number | null;
@@ -42,7 +43,27 @@ export function PlannedTimeline({ day, axis, now, amountFor, onToggle, at = null
   const lived = day.day === today && nowMinute !== null ? nowMinute : day.day < today ? Infinity : -Infinity;
   const bed = day.window.sleep <= day.window.wake ? day.window.sleep + 1440 : day.window.sleep;
   if (reading && rows.length === 0) return <p className="mp-empty mp-plan-empty">Nothing on at this time.</p>;
+  // No time of its own: above the line, by name (the phone's Anytime), ticked from its box. Not at a minute read off the line.
+  const anytime = reading ? [] : day.anytime ?? [];
   return (
+    <>
+    {anytime.length > 0 && <section className="mp-section" aria-label="Anytime">
+      <header><h3>Anytime</h3></header>
+      <ul className="mp-cards">{anytime.map(i => {
+        const key = `${i.kind}:${i.id}`, amount = !i.done && i.kind === 'habit' ? amountFor(i) : null;
+        return (
+          <li key={key} aria-label={i.title} className={`mp-card${i.done ? ' done' : ''}`}>
+            <input type="checkbox" className={`mp-box${i.kind === 'habit' ? ' round' : ''}`} aria-label={i.done ? `Mark ${i.title} not done` : `Mark ${i.title} done`} checked={i.done} onChange={e => { if (e.target.checked && amount) setAsking(key); else onToggle(i, e.target.checked, 1); }} />
+            <span className="mp-card-icon" style={{ color: i.color ?? (i.kind === 'task' ? 'var(--warning)' : 'var(--accent)') }}><ItemIcon name={i.kind === 'task' ? 'flash' : i.icon} kind={i.kind} size={16} /></span>
+            <span className="mp-card-text">
+              <strong style={i.done ? { textDecoration: 'line-through' } : undefined}>{i.title}</strong>
+              {asking === key && amount && <AmountEntry title={i.title} unit={amount.unit} target={amount.target} onCancel={() => setAsking(null)} onSave={v => { setAsking(null); onToggle(i, true, v); }} />}
+            </span>
+            <span className="mp-card-side"><span>{hoursLabel(i.end - i.start)}</span></span>
+          </li>
+        );
+      })}</ul>
+    </section>}
     <ol className="mp-plan" style={{ height: Math.max(axis.height, bottom + 40) }}>
       {!reading && <Edge icon="sunny" label="Wake up" minute={day.window.wake} top={axis.y(day.window.wake) - 32} />}
       {rows.map((i, n) => {
@@ -66,8 +87,6 @@ export function PlannedTimeline({ day, axis, now, amountFor, onToggle, at = null
             <span className={`mp-icon${travel ? ' travel' : ''}`} style={{ borderRadius: Math.min(height / 2, corner), borderColor: color, color: elapsed >= 1 ? 'var(--bg)' : color, background: elapsed >= 1 ? color : undefined }}>
               {elapsed > 0 && elapsed < 1 && <i className="mp-fill" style={{ height: `${elapsed * 100}%`, background: color }} />}
               <span className="mp-icon-mark" style={elapsed > 0.5 && elapsed < 1 ? { color: 'var(--bg)' } : undefined}><ItemIcon name={i.icon} kind={i.kind} size={height < FULL ? 14 : 18} /></span>
-              {i.locked && <i className="mp-badge" title="Exact time" style={{ color }}><AppIcon name="timer" size={10} /></i>}
-              {i.anchoredTo && <i className="mp-badge link" title={`Held to ${i.anchoredTo}`} style={{ color }}><AppIcon name="sync" size={10} /></i>}
             </span>
             {isNow && <span className="mp-nowchip" style={{ top: Math.max(0, Math.min(height - 18, share(nowMinute ?? 0, i.start, i.end) * height - 9)), background: color }}>{(() => { const d = new Date(now!); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; })()}</span>}
             <div className="mp-item-text">
@@ -89,6 +108,7 @@ export function PlannedTimeline({ day, axis, now, amountFor, onToggle, at = null
       {!reading && <Edge icon="moon" label="Bedtime" minute={bed} top={Math.max(axis.y(bed) + 4, bottom + 8)} />}
       {nowMinute !== null && day.day === today && nowMinute >= axis.from && nowMinute <= axis.to && <li className="mp-nowline" aria-hidden="true" style={{ top: axis.y(nowMinute) }} />}
     </ol>
+    </>
   );
 }
 

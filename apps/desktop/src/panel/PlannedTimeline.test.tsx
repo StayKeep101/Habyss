@@ -6,7 +6,7 @@ import { makeAxis } from './axis';
 import { PlannedTimeline } from './PlannedTimeline';
 
 const item = (id: string, over: Partial<TodayItem> = {}): TodayItem => ({ id, kind: 'habit', title: id, done: false, skipped: false, start: 540, end: 570, state: 'later', locked: false, ...over });
-const day = (items: TodayItem[]): Today => ({ day: '2026-11-26', items, current: null, next: null, done: 0, total: 0, tasksDone: 0, tasksTotal: 0, listedDone: 0, listedTotal: 0, streak: 0, signedIn: true, window: { wake: 480, sleep: 1410 } });
+const day = (items: TodayItem[]): Today => ({ day: '2026-11-26', items, anytime: [], current: null, next: null, done: 0, total: 0, tasksDone: 0, tasksTotal: 0, listedDone: 0, listedTotal: 0, streak: 0, signedIn: true, window: { wake: 480, sleep: 1410 } });
 const axis = makeAxis(480, 1410);
 afterEach(cleanup);
 
@@ -16,6 +16,18 @@ describe('PlannedTimeline', () => {
     const row = screen.getByRole('listitem', { name: /Study/ });
     expect(row.style.height).toBe('144px');
     expect(row.style.top).toBe(`${axis.y(600)}px`);
+  });
+
+  it('puts what has no time above the line, in Anytime, ticked from its box; none of it at a minute read off the line', () => {
+    const onToggle = vi.fn();
+    const someday = item('Stretch', { start: 0, end: 30, anytime: true });
+    render(<PlannedTimeline day={{ ...day([item('Study', { start: 600, end: 690 })]), anytime: [someday] }} axis={axis} now={null} amountFor={() => null} onToggle={onToggle} />);
+    expect(screen.getByRole('region', { name: 'Anytime' }).textContent).toContain('Stretch');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mark Stretch done' }));
+    expect(onToggle).toHaveBeenCalledWith(someday, true, 1);
+    cleanup();
+    render(<PlannedTimeline day={{ ...day([item('Study', { start: 600, end: 690 })]), anytime: [someday] }} axis={axis} now={null} at={620} amountFor={() => null} onToggle={() => {}} />);
+    expect(screen.queryByRole('region', { name: 'Anytime' })).toBeNull();
   });
 
   it('shows Urgent and Hard as the phone does', () => {

@@ -54,8 +54,8 @@ describe("the model's rephrasing is kept only when it still says the same thing"
 describe('the day Echo knows', () => {
     const task = (id: string, extra: Partial<FlowInput> = {}): FlowInput => ({ id, kind: 'task', title: id, start: null, minutes: 60, done: false, ...extra });
     it('is the timeline at this minute: on now, next, missed, done', () => {
-        const flow = flowDay([task('Study', { kept: { start: 840, end: 900 } }), task('Emails', { kept: { start: 900, end: 930 } }),
-            task('Groceries', { kept: { start: 600, end: 660 } }), task('Read', { done: true, doneAt: 700, planned: { start: 660, end: 720 } })], 860, { wake: 420, sleep: 1380 });
+        const flow = flowDay([task('Study', { start: 840 }), task('Emails', { start: 900, minutes: 30 }),
+            task('Groceries', { start: 600 }), task('Read', { start: 660, done: true, doneAt: 700 })], 860, { wake: 420, sleep: 1380 });
         const facts = dayFacts(flow, 860);
         // A one-word name is quoted, so it reads as a name in a sentence (lib/echoHuman.ts).
         expect(facts.onNow).toEqual({ title: '“Study”', minutesIn: 20, minutesLeft: 40 });

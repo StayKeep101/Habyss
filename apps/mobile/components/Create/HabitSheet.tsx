@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useAutoReschedule } from '@/context/AppSettingsContext';
 import { DEFAULT_LENGTH } from '@/lib/dayFlow';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AppIcon as Ionicons, type IconName } from '@/components/ui/AppIcon';
@@ -7,22 +6,21 @@ import { ComposerModal } from '@/components/Create/ComposerModal';
 import { ShareParticipantsSheet } from '@/components/Social/ShareParticipantsSheet';
 import { useShareDraft } from '@/hooks/useShareDraft';
 import { ModalHeader } from '@/components/ui/ModalHeader';
-import { Choices, DetailBar, type DetailItem } from '@/components/Create/DetailBar';
+import { DetailBar, type DetailItem } from '@/components/Create/DetailBar';
 import { type Difficulty } from '@/lib/difficulty';
 import { ImportancePicker, importanceLabel } from '@/components/Create/ImportancePicker';
 import { CreationTextInput } from '@/components/Create/CreationTextInput';
 import { DictateField } from '@/components/Create/DictateField';
 import { TypingPlaceholder } from '@/components/ui/TypingPlaceholder';
 import { RepeatPicker } from '@/components/Create/RepeatPicker';
-import { TimeRange, endTime, nextHour } from '@/components/Create/TimeRange';
+import { TimeRange, endTime } from '@/components/Create/TimeRange';
 import { lengthLabel } from '@/lib/dayFlow';
 import { DAILY, describe as describeRule, parseRecurrence, serialiseRecurrence, type Recurrence, type Weekday } from '@/lib/recurrence';
 import { LookPicker } from '@/components/Create/LookPicker';
 import { LookButton } from '@/components/Create/LookButton';
 import { ReminderPicker } from '@/components/Create/ReminderPicker';
-import { AnchorPicker } from '@/components/Create/AnchorPicker';
 import { useAnchorSuggestions } from '@/hooks/useAnchorSuggestions';
-import { anchorLabel, parseAnchor, type HabitAnchor } from '@/lib/habitAnchor';
+import { type HabitAnchor } from '@/lib/habitAnchor';
 import { describeAlerts } from '@/lib/itemAlerts';
 import { MeasureField } from '@/components/Create/MeasureField';
 import { habitTextSegments } from '@/lib/creationTextHighlight';
@@ -96,13 +94,6 @@ interface Draft {
     /** YYYY-MM-DD it begins; today when not said. */
     startDate?: string;
 }
-
-const TIMING: { id: 'exact' | 'flexible' | 'link'; label: string }[] = [
-    { id: 'flexible', label: 'Anytime' },
-    { id: 'exact', label: 'Exact time' },
-    // Right before or after a class, a meal, an event, a task or a habit (lib/habitAnchor.ts).
-    { id: 'link', label: 'Link' },
-];
 
 
 const blank = (): Draft => ({ name: '', days: EVERY_DAY, icon: 'ellipse-outline', color: '#6B8AF5', rule: DAILY, places: [], durationMinutes: DEFAULT_LENGTH.habit });
@@ -180,8 +171,6 @@ export const HabitSheet: React.FC<{
     const colors = Colors[theme];
     const isLight = theme === 'light';
     const { primary: appAccent } = useAccentGradient();
-    // Off, nothing moves: Exact, Urgency and Difficulty are not asked.
-    const autoReschedule = useAutoReschedule();
     const { successFeedback } = useHaptics();
 
     const [eventVisible, setEventVisible] = useState(false);
@@ -191,7 +180,6 @@ export const HabitSheet: React.FC<{
     const [edits, setEdits] = useState<Partial<Draft>>({});
     const [openRow, setOpenRow] = useState<Row>(null);
     // Time → Link chosen, before anything is linked.
-    const [linking, setLinking] = useState(false);
     const [amountText, setAmountText] = useState<string | null>(null);
 
     const [saving, setSaving] = useState(false);
@@ -226,7 +214,6 @@ export const HabitSheet: React.FC<{
         setAmountText(null);
         setError(null);
         setTrackPick(null);
-        setLinking(false);
         setAppLinked(null);
         setAppsCount(0);
         setNewId(generateId());
@@ -389,8 +376,8 @@ export const HabitSheet: React.FC<{
                 name,
                 description: draft.description,
                 taskDays: draft.days.length === 7 ? [] : draft.days,
-                // Flexible has no time of day: the timeline places it, so a time it once had is cleared.
-                startTime: exact ? draft.startTime : undefined,
+                // Its time as given (none: Anytime). Nothing moves it.
+                startTime: draft.startTime,
                 durationMinutes: draft.durationMinutes,
                 endDate: draft.endDate,
                 goalValue: draft.amount ?? 1,
@@ -413,7 +400,8 @@ export const HabitSheet: React.FC<{
                 // Only means something with a time of day.
                 flexible: draft.startTime ? draft.flexible !== false : undefined,
                 // Held to a class or meal; an empty name holds it to nothing.
-                anchor: parseAnchor(draft.anchor ?? null) ?? null,
+                // Links to a meal or event no longer place anything: cleared, like a task's.
+                anchor: null,
                 // A place it counts time at: as long as the habit itself takes.
                 locationReminders: draft.places.map(place => (place.trigger === 'stay' ? { ...place, stayMinutes: minutes } : place)),
                 // Health: what the Tracking chip says (below); cleared when it says otherwise.
@@ -470,10 +458,6 @@ export const HabitSheet: React.FC<{
     // 'min' is how the sheet spells minutes; the metrics speak in full words.
     const canSave = !!text.trim();
 
-    // At an exact time (it stays there), or flexible (the timeline places it; no time of day).
-    // With Auto-reschedule off the day is a plain calendar: every time is kept.
-    const linked = autoReschedule && (linking || !!draft.anchor?.to.trim());
-    const exact = !linked && (!autoReschedule || draft.flexible === false);
     const items: DetailItem[] = [
         {
             id: 'repeat', icon: 'repeat', label: 'Repeat',
@@ -481,36 +465,18 @@ export const HabitSheet: React.FC<{
             content: <RepeatPicker value={draft.rule} accent={accent} onChange={rule => change({ rule })} />,
         },
         {
-            id: 'time', icon: draft.anchor?.to.trim() && autoReschedule ? 'link-outline' : 'time-outline', label: 'Time',
-            value: linked
-                ? (draft.anchor?.to.trim() ? anchorLabel(draft.anchor) : undefined)
-                : exact
-                ? (draft.startTime ? `${draft.durationMinutes ? `${draft.startTime} → ${endTime(draft.startTime, draft.durationMinutes)}` : draft.startTime}` : undefined)
+            // Its time, kept: the day is a plain calendar and nothing moves it. No time: it waits in Anytime.
+            id: 'time', icon: 'time-outline', label: 'Time',
+            value: draft.startTime
+                ? (draft.durationMinutes ? `${draft.startTime} → ${endTime(draft.startTime, draft.durationMinutes)}` : draft.startTime)
                 : draft.durationMinutes ? `Anytime · ${lengthLabel(draft.durationMinutes)}` : undefined,
             content: (
-                <>
-                    {/* May the timeline move it, does it stay at its time, or does it go with something else in the day?
-                        Not asked when nothing moves (Auto-reschedule off). */}
-                    {autoReschedule ? (
-                    <Choices options={TIMING} value={linked ? 'link' : exact ? 'exact' : 'flexible'} accent={accent}
-                        onChange={id => {
-                            setLinking(id === 'link');
-                            if (id === 'link') change({ flexible: true, startTime: undefined });
-                            else change(id === 'exact' ? { flexible: false, startTime: draft.startTime ?? nextHour(), anchor: null } : { flexible: true, startTime: undefined, anchor: null });
-                        }} />
-                    ) : null}
-                    {linked ? (
-                        <AnchorPicker value={draft.anchor} accent={accent} onChange={anchor => change({ anchor })} />
-                    ) : (
-                    <TimeRange
-                        lengthOnly={!exact}
-                        start={draft.startTime}
-                        minutes={draft.durationMinutes}
-                        accent={accent}
-                        onChange={next => change({ startTime: next.start, durationMinutes: next.minutes })}
-                    />
-                    )}
-                </>
+                <TimeRange
+                    start={draft.startTime}
+                    minutes={draft.durationMinutes}
+                    accent={accent}
+                    onChange={next => change({ startTime: next.start, durationMinutes: next.minutes })}
+                />
             ),
         },
         {

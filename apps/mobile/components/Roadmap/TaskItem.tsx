@@ -24,7 +24,7 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { VoidCard } from '@/components/ui/VoidCard';
 import { FocusPill } from '@/components/ui/FocusPill';
 import { Radius } from '@/theme/designSystem';
-import { useAutoReschedule, type RoadMapCardSize } from '@/context/AppSettingsContext';
+import { type RoadMapCardSize } from '@/context/AppSettingsContext';
 import { isLate, lateBy, nextDayFor, setTaskAmount, taskAmountLabel, taskShare, type Task } from '@/lib/tasks';
 import { emit } from '@/lib/appEvents';
 import { proveTick } from '@/lib/challengeProof';
@@ -116,9 +116,8 @@ const TaskItemComponent: React.FC<Props> = ({
     const deadline = task.deadline && task.deadline !== task.dueDate ? dueLabel(task.deadline, today) : null;
     const deadlineUrgent = deadline === 'Due today' || deadline === 'Overdue';
 
-    // A time of day only when it keeps one: exact, or every time when the day is a plain calendar.
-    const autoReschedule = useAutoReschedule();
-    const dueTime = task.dueTime && (task.flexible === false || !autoReschedule) ? task.dueTime : undefined;
+    // Its time, always: the day is a plain calendar and nothing moves it.
+    const dueTime = task.dueTime || undefined;
     // Right-hand column, where a habit shows its time.
     // Done after its day: says so, "Done · 2 days late", in amber (finished, only late).
     const late = done ? lateBy(task) : 0;

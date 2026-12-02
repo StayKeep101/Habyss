@@ -37,16 +37,14 @@ export async function todayFlow(now = new Date(), options: { ahead?: boolean } =
         lapsed: memory.day === today ? memory.lapsed : undefined, wasDone: memory.day === today ? memory.done : undefined, again: memory.day === today ? memory.again : undefined,
         rescheduled, ended: endedFor(endedAll, today),
     });
-    const { readAutoReschedule } = require('@/context/AppSettingsContext') as typeof import('@/context/AppSettingsContext');
-    const auto = await readAutoReschedule();
     // The same window the Roadmap plans with: your best hours (where hard things
     // go) and the focus running now. Without them this timeline placed things
     // differently from the one on screen, and Focus opened on the wrong item.
     const peak = await rememberedPeak();
     const { peekFocusActiveId } = require('@/context/FocusTimeContext') as typeof import('@/context/FocusTimeContext');
     const minute = now.getHours() * 60 + now.getMinutes();
-    if (options.ahead) return flowDay(items, null, { wake: minutesOf(day.wake), sleep: minutesOf(day.sleep), peak }, { auto });
-    const flow = flowDay(items, minute, { wake: minutesOf(day.wake), sleep: minutesOf(day.sleep), peak, active: peekFocusActiveId() }, { auto });
+    if (options.ahead) return flowDay(items, null, { wake: minutesOf(day.wake), sleep: minutesOf(day.sleep), peak });
+    const flow = flowDay(items, minute, { wake: minutesOf(day.wake), sleep: minutesOf(day.sleep), peak, active: peekFocusActiveId() });
     // Kept as shown, wherever today's line is worked out (the bar over the tab bar, notifications,
     // the Live Activity), not only on the Roadmap: without it, something just added had no place
     // to keep and was put at "now" again on every look, so its time never ran out.

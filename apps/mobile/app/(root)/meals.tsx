@@ -24,8 +24,8 @@ import { styles } from '@/styles/screens/meals.styles';
  * Day & calendar: what the timeline is built around, and the one place each
  * of these is set. When your day starts and ends (Notifications, the morning
  * alarm and the Bedtime lock all read these hours), how it is planned, your
- * calendar and your meals. Habits and tasks with no time are fitted into what
- * is left, most urgent first; meals and events never move.
+ * calendar and your meals. The day is a plain calendar: everything stays at its
+ * time, and what has no time waits in Anytime (Auto-reschedule was retired 2026-12-02).
  */
 export default function TimelineSettingsScreen() {
     const t = useTokens();
@@ -33,7 +33,7 @@ export default function TimelineSettingsScreen() {
     const flexible = useMealsFlexible();
     const anyMeal = Object.values(meals).some(meal => meal.on);
     const weekStart = useWeekStart();
-    const { autoReschedule, setAutoReschedule, askThoughts, setAskThoughts } = useAppSettings();
+    const { askThoughts, setAskThoughts } = useAppSettings();
     const { lightFeedback } = useHaptics();
     // The same saved day as Notifications: one copy (lib/echo.ts), never the default first.
     const [day, setDay] = useState<DayWindow>(() => cachedDayWindow() ?? DEFAULT_DAY);
@@ -54,10 +54,6 @@ export default function TimelineSettingsScreen() {
 
                 {/* How the day is planned. */}
                 <SettingsGroup title="Planning">
-                    {/* Whether the timeline moves things for you. Off, it is a plain calendar:
-                        everything stays at its time and what has no time waits in Anytime. */}
-                    <SettingsRow icon="shuffle" color={t.color.success} label="Auto-reschedule"
-                        toggle={autoReschedule} onToggle={value => { lightFeedback(); setAutoReschedule(value); }} />
                     {/* After a habit is ticked by hand: a card asking how it went (its thoughts, kept with it). */}
                     <SettingsRow icon="chatbubble-ellipses" color={t.color.cobalt} label="Ask how a habit went"
                         toggle={askThoughts} onToggle={value => { lightFeedback(); setAskThoughts(value); }} />

@@ -178,11 +178,11 @@ describe('opening a habit that already exists', () => {
         });
     });
 
-    it('flexible has no time of day: a time it once had is cleared on save', async () => {
-        const screen = render(<HabitSheet visible habit={{ ...saved, flexible: undefined } as Habit} />);
+    it('keeps its time on save, flexible or not: nothing moves it any more, and a link is cleared', async () => {
+        const screen = render(<HabitSheet visible habit={{ ...saved, flexible: undefined, anchor: { to: 'Lunch', side: 'after', gap: 0 } } as Habit} />);
         await act(async () => { fireEvent.press(screen.getByText('Save changes')); });
         await waitFor(() => expect(updateHabit).toHaveBeenCalled());
-        expect((updateHabit as jest.Mock).mock.calls[0][0]).toHaveProperty('startTime', undefined);
+        expect((updateHabit as jest.Mock).mock.calls[0][0]).toMatchObject({ startTime: saved.startTime, anchor: null });
     });
 
     it('reads the sentence again as soon as it is actually edited', async () => {

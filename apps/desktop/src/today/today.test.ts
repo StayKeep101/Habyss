@@ -11,6 +11,8 @@ const cloud = (over: Partial<CloudData> = {}): CloudData => ({ habits: [], compl
 const TODAY = '2026-11-02';
 const TOMORROW = '2026-11-03';
 const build = (data: CloudData | null, now: Date, signedIn = true) => buildToday(data, { now, signedIn });
+/** Every habit and task the day lists: on the line (with a time), then Anytime (none). */
+const both = (today: ReturnType<typeof build>) => [...today.items, ...today.anytime];
 
 describe('buildToday', () => {
     it('scheduled_habits_and_due_tasks_make_the_day', () => {
@@ -18,12 +20,12 @@ describe('buildToday', () => {
             habits: [habit('daily'), habit('tue-only', { task_days: '["tue"]' })],
             tasks: [task('today-task', { due_date: TODAY }), task('tomorrow-task', { due_date: TOMORROW })],
         });
-        expect(build(data, at(TODAY)).items.map(i => i.id).sort()).toEqual(['daily', 'today-task']);
+        expect(both(build(data, at(TODAY))).map(i => i.id).sort()).toEqual(['daily', 'today-task']);
     });
     it('ticked_habit_is_done_and_counts', () => {
         const data = cloud({ habits: [habit('daily')], tasks: [task('t', { due_date: TODAY })], completions: [done('daily', TODAY)] });
         const today = build(data, at(TODAY));
-        expect(today.items.find(i => i.id === 'daily')?.done).toBe(true);
+        expect(both(today).find(i => i.id === 'daily')?.done).toBe(true);
         expect(today.done).toBe(1);
         expect(today.total).toBe(2);
     });
@@ -31,7 +33,7 @@ describe('buildToday', () => {
         // Ruling P6: "Tasks" is task-only, over the tasks the day lists (overdue and undated included), with no habits and no cap.
         const data = cloud({ habits: [habit('daily')], completions: [done('daily', TODAY)], tasks: [task('a', { due_date: TODAY }), task('b', { due_date: TODAY, status: 'done', completed_at: `${TODAY}T08:00:00` }), task('overdue', { due_date: '2026-10-30' }), task('undated'), task('later', { due_date: TOMORROW })] });
         const today = build(data, at(TODAY));
-        const listed = today.items.filter(i => i.kind === 'task');
+        const listed = both(today).filter(i => i.kind === 'task');
         expect(listed.map(i => i.id).sort()).toEqual(['a', 'b', 'overdue', 'undated']);
         expect([today.tasksDone, today.tasksTotal]).toEqual([1, 4]);
         expect([build(data, at(TODAY), false).tasksDone, build(null, at(TODAY)).tasksTotal]).toEqual([0, 0]);
@@ -44,15 +46,15 @@ describe('buildToday', () => {
         expect([today.tasksDone, today.tasksTotal, today.listedDone, today.listedTotal]).toEqual([2, 4, 2, 4]);
     });
     it('current_is_the_item_on_now', () => {
-        const data = cloud({ habits: [habit('h')], tasks: [task('t', { due_date: TODAY })] });
-        // Tasks come first: t 07:00-08:30, h 08:30-09:00.
+        const data = cloud({ habits: [habit('h', { start_time: '08:30', duration_minutes: 30 })], tasks: [task('t', { due_date: TODAY, due_time: '07:00', estimated_minutes: 90 })] });
+        // Each at its own time: t 07:00-08:30, h 08:30-09:00.
         const today = build(data, at(TODAY, 7, 30));
         expect(today.current?.id).toBe('t');
         expect(today.next?.id).toBe('h');
     });
     it('overdue_and_undated_open_tasks_show_today', () => {
         const data = cloud({ tasks: [task('overdue', { due_date: '2026-10-30' }), task('undated'), task('done-old', { due_date: '2026-10-30', status: 'done', completed_at: '2026-10-30T09:00:00' })] });
-        expect(build(data, at(TODAY)).items.map(i => i.id).sort()).toEqual(['overdue', 'undated']);
+        expect(both(build(data, at(TODAY))).map(i => i.id).sort()).toEqual(['overdue', 'undated']);
     });
     it('midnight_rolls_the_day', () => {
         const data = cloud({ tasks: [task('t', { due_date: TODAY }), task('n', { due_date: TOMORROW })] });
@@ -60,8 +62,8 @@ describe('buildToday', () => {
         const after = build(data, at('2026-11-03', 0, 1));
         expect(before.day).toBe(TODAY);
         expect(after.day).toBe(TOMORROW);
-        expect(before.items.map(i => i.id)).toEqual(['t']);
-        expect(after.items.map(i => i.id).sort()).toEqual(['n', 't']); // t is now overdue and carries over
+        expect(both(before).map(i => i.id)).toEqual(['t']);
+        expect(both(after).map(i => i.id).sort()).toEqual(['n', 't']); // t is now overdue and carries over
     });
     it('streak_matches_shared_rule', () => {
         const data = cloud({ habits: [habit('h')], completions: [done('h', '2026-10-31'), done('h', '2026-11-01'), done('h', TODAY)] });
@@ -70,17 +72,17 @@ describe('buildToday', () => {
         expect(expected).toBe(3);
         expect(build(data, at(TODAY)).streak).toBe(expected);
     });
-    it('done_time_uses_created_at_on_the_same_day_only', () => {
-        const base = { habits: [habit('h')] };
+    it('ticked_early_keeps_its_whole_place', () => {
+        const base = { habits: [habit('h', { start_time: '07:00', duration_minutes: 30 })] };
         const end = (c: CompletionRow) => build(cloud({ ...base, completions: [c] }), at(TODAY, 12)).items[0].end;
-        // 07:00 start, 30 min long; ticked 07:10 ends at 07:10, a later updated_at does not move it.
-        expect(end(done('h', TODAY, { created_at: `${TODAY}T07:10:00`, updated_at: `${TODAY}T07:25:00` }))).toBe(430);
+        // 07:00 start, 30 min long: a plain calendar, so a tick at 07:10 moves nothing (Auto-reschedule retired).
+        expect(end(done('h', TODAY, { created_at: `${TODAY}T07:10:00`, updated_at: `${TODAY}T07:25:00` }))).toBe(450);
         expect(end(done('h', TODAY, { created_at: '2026-11-01T07:10:00', updated_at: `${TODAY}T07:10:00` }))).toBe(450);
     });
     it('skipped_completion_is_marked_and_not_counted', () => {
         const data = cloud({ habits: [habit('a'), habit('b')], completions: [done('a', TODAY, { skipped: 1 })] });
         const today = build(data, at(TODAY));
-        const a = today.items.find(i => i.id === 'a');
+        const a = both(today).find(i => i.id === 'a');
         expect(a).toMatchObject({ skipped: true, done: false });
         expect(today.total).toBe(1);
     });
@@ -97,8 +99,8 @@ describe('buildToday', () => {
             completions: [done('ok', TODAY, { deleted: 1 })],
         });
         const today = build(data, at(TODAY));
-        expect(today.items.map(i => i.id).sort()).toEqual(['live', 'ok']);
-        expect(today.items.find(i => i.id === 'ok')?.done).toBe(false);
+        expect(both(today).map(i => i.id).sort()).toEqual(['live', 'ok']);
+        expect(both(today).find(i => i.id === 'ok')?.done).toBe(false);
         // A goal row a server or an old sync left behind is neither listed nor reported (goals are gone, as on the phone).
         expect('goals' in today).toBe(false);
     });

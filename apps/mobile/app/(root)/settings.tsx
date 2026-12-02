@@ -114,7 +114,7 @@ export default function ProfileScreen() {
                         Only pages here; what they hold is one tap away, and found by search. */}
                     <SettingsGroup title="Your day">
                         {/* Wake and bed times, planning, calendar and meals: what the timeline is built around. */}
-                        <SettingsRow icon="time" color="#FF9F0A" label="Day & calendar" keywords="wake bedtime sleep meals tasks a day week starts auto-reschedule calendar"
+                        <SettingsRow icon="time" color="#FF9F0A" label="Day & calendar" keywords="wake bedtime sleep meals tasks a day week starts calendar"
                             value={dayHours} onPress={() => router.push('/(root)/meals' as never)} />
                         <SettingsRow icon="airplane" color="#64D2FF" label="Time off" keywords="sick ill vacation holiday away travel pause rest break streak safe"
                             value={timeOff ? (timeOff.kind === 'sick' ? 'Sick' : 'Vacation') : undefined} onPress={() => router.push('/(root)/time-off' as never)} />

@@ -13,7 +13,6 @@ import { formatClock } from '@/lib/habitMeasurement';
 import { useBedtime } from '@/hooks/useBedtime';
 import { clockLabel } from '@/lib/dayFlow';
 import { openFocusOn } from '@/lib/openFocus';
-import { bringBack } from '@/lib/dayMemory';
 import { FontFamily } from '@/theme/designSystem';
 
 /**
@@ -63,11 +62,11 @@ function StepBar({ step, docked }: { step: NonNullable<ReturnType<typeof useNowS
     const { item } = step;
     const on = item.start <= minute && minute < item.end;
     const ahead = item.start > minute;
-    // Missed ones (their time went by unticked) while nothing is on: one tap fits them in from now.
-    const missed = !on ? step.missed ?? [] : [];
     // A gap before the next thing: free time, counted down to it, the ring filling across the gap.
-    // Nothing left ahead but missed ones: free time too, never an old one shown as next.
-    const free = !on && ((ahead && step.freeFrom !== undefined) || (!ahead && missed.length > 0));
+    const free = !on && ahead && step.freeFrom !== undefined;
+    // Nothing on and nothing ahead: what is left went by unticked. Said so, at the time it had; a tap starts it now.
+    // Nothing is moved for you (Auto-reschedule retired): it keeps its time.
+    const missed = !on && !ahead;
     // Past bedtime, free time is sleep time: counted down to waking up, the ring filling across the night.
     const bed = useBedtime();
     const asleep = free && !!bed && bed.asleep(minute);
@@ -78,22 +77,19 @@ function StepBar({ step, docked }: { step: NonNullable<ReturnType<typeof useNowS
     const progress = asleep ? Math.min(1, Math.max(0, 1 - toWake / night))
         : on ? (minute - item.start) / span : free && ahead ? Math.min(1, Math.max(0, (minute - step.freeFrom!) / gap)) : 0;
     const title = asleep ? 'Sleep time' : free ? 'Free time' : item.title;
-    const fit = missed.length ? `fit in ${missed.length} missed` : null;
     // Docked beside the Roadmap disc the room is narrow: "Until 1:33 PM" says it.
     const when = asleep ? `Until wake up · ${clockLabel(bed!.wake)}` : on ? (docked ? `Until ${clockLabel(item.end)}` : `Now · until ${clockLabel(item.end)}`)
-        : free && fit ? (ahead ? `Until ${clockLabel(item.start)} · ${fit}` : `Tap to ${fit}`)
-        : free ? `Until ${item.title} · ${clockLabel(item.start)}` : `Next · ${clockLabel(item.start)}`;
+        : free ? `Until ${item.title} · ${clockLabel(item.start)}` : missed ? `Missed · was ${clockLabel(item.start)}` : `Next · ${clockLabel(item.start)}`;
     const left = on ? Math.max(1, Math.round(item.end - minute)) : Math.max(0, Math.round(item.start - minute));
     const spoken = asleep ? `Sleep time, until you wake up at ${clockLabel(bed!.wake)}` : on ? `Now: ${item.title}, ${left} minutes left. Focus on it`
-        : free && fit ? `Free time${ahead ? `, ${left} minutes until ${item.title} at ${clockLabel(item.start)}` : ''}. ${missed.length} missed: fit them in now`
         : free ? `Free time, ${left} minutes until ${item.title} at ${clockLabel(item.start)}`
+        : missed ? `Missed: ${item.title}, planned at ${clockLabel(item.start)}. Focus on it now`
         : `Next: ${item.title}, at ${clockLabel(item.start)}. Focus on it`;
-    // Free time is free: a tap does nothing, unless missed ones are waiting to be fitted in.
-    const acts = !free || missed.length > 0;
+    // Free time is free: a tap does nothing.
+    const acts = !free;
     const open = () => {
         if (!acts) return;
         selectionFeedback();
-        if (free) { bringBack(missed); return; }
         openFocusOn(item);
     };
     return (

@@ -100,7 +100,8 @@ function Panel({ mode, collapsed: controlled, onCollapsedChange }: PanelProps) {
 
   if (collapsed) return <aside className={`tp tp-${mode} tp-collapsed`}><IconButton icon="chevron-back" label="Expand panel" onClick={() => setCollapsed(false)} /></aside>;
 
-  const rows = today.items;
+  // Due today: what has a time, then what has none (Anytime).
+  const rows = [...today.items, ...(today.anytime ?? [])];
   const planner = waiting ? <Empty>Loading…</Empty> : !signedIn ? <SignInPrompt /> : null;
   return (
     <aside className={`tp tp-${mode}`}>

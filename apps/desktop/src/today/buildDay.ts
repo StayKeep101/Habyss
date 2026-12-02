@@ -2,7 +2,7 @@ import type { CloudData } from '../types';
 import { rowToHabit, rowToTask } from '../shared/rows';
 import { isHabitScheduledForDate, localDateKey } from '../shared/habitSchedule';
 import { setHistory } from '../shared/dataStore';
-import { flowDay, flowInputs, type DayFlow } from '../shared/dayFlow';
+import { flowDay, flowInputs, lengthOf, type DayFlow, type FlowInput } from '../shared/dayFlow';
 import { streakFrom, tallyDay } from '../shared/dayComplete';
 import { doneOnDay } from '../shared/dailyFocus';
 import { tasksForDay } from '../shared/tasks';
@@ -13,7 +13,7 @@ import type { Travel } from '../shared/eventTravel';
 /**
  * Any day, built the way the phone builds it (the phone's apps/mobile/lib/todayFlow.ts), from the account's habits, tasks and
  * completions plus the day's settings synced with the phone (`day_inputs`): waking window, meals, the day's calendar
- * slots, travel, what the timeline remembered, early ends, reschedules, peak hours and auto-reschedule.
+ * slots, travel, what the timeline remembered, early ends and peak hours. A plain calendar: nothing is moved for you.
  */
 export type ItemKind = 'habit' | 'task' | 'meal' | 'event';
 export interface TodayItem {
@@ -26,11 +26,15 @@ export interface TodayItem {
     anchoredTo?: string;
     /** One part of an item the timeline split around something fixed. */
     part?: { index: number; of: number };
+    /** No time of its own: off the line, in Anytime (`start` 0, `end` its length). */
+    anytime?: true;
 }
 /** `done`/`total` are the shared day tally (habits plus capped tasks). `tasksDone`/`tasksTotal` count the listed tasks only (Ruling P6): the "Tasks"
  * figure everywhere for today. `listedDone`/`listedTotal` count every listed habit and task. An item split into parts (rule 4) counts once. */
 export interface Today {
     day: string; items: TodayItem[]; current: TodayItem | null; next: TodayItem | null;
+    /** Habits and tasks with no time: off the line, by name (the phone's Anytime). `start` 0, `end` their length. */
+    anytime: TodayItem[];
     done: number; total: number; tasksDone: number; tasksTotal: number; listedDone: number; listedTotal: number; streak: number; signedIn: boolean;
     /** The waking window the day was planned in, minutes from midnight. */
     window: { wake: number; sleep: number };
@@ -39,7 +43,7 @@ export interface Today {
 /** The phone's default until a waking window is synced (lib/echo.ts DEFAULT_DAY). */
 const DEFAULT_WINDOW = { wake: 7 * 60, sleep: 23 * 60 };
 export const minuteOfDay = (now: Date): number => now.getHours() * 60 + now.getMinutes();
-const empty = (day: string, signedIn: boolean): Today => ({ day, items: [], current: null, next: null, done: 0, total: 0, tasksDone: 0, tasksTotal: 0, listedDone: 0, listedTotal: 0, streak: 0, signedIn, window: DEFAULT_WINDOW });
+const empty = (day: string, signedIn: boolean): Today => ({ day, items: [], anytime: [], current: null, next: null, done: 0, total: 0, tasksDone: 0, tasksTotal: 0, listedDone: 0, listedTotal: 0, streak: 0, signedIn, window: DEFAULT_WINDOW });
 const add = (map: Record<string, string[]>, day: string, id: string) => { (map[day] ??= []).push(id); };
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -103,7 +107,8 @@ function flowFor(data: CloudData, date: string, now: Date) {
         kept: memory?.slots, planned: memory?.planned, lapsed: memory?.lapsed, wasDone: memory?.done, again: memory?.again,
         rescheduled: numbers(inputs[`reschedule:${date}`]), ended: numbers(inputs[`ended:${date}`]),
     });
-    const flow = flowDay(items, isToday ? minuteOfDay(now) : null, { ...window, peak }, { auto: inputs.auto_reschedule !== false });
+    // A plain calendar: nothing moves (Auto-reschedule retired 2026-12-02; the phone's old auto_reschedule row is no longer read).
+    const flow = flowDay(items, isToday ? minuteOfDay(now) : null, { ...window, peak });
     return { flow, window, habits, tasks, allHabits, allTasks, history, skips, done, skipped, memory, isToday };
 }
 
@@ -116,13 +121,17 @@ export function buildDay(data: CloudData | null, opts: { date: string; now: Date
         locked: !!i.locked, icon: i.icon, color: i.color, fixed: !!i.fixed, priority: i.priority, difficulty: i.difficulty, deadline: i.deadline, due: i.due,
         anchoredTo: i.anchoredTo, part: i.part,
     }));
+    const anytime: TodayItem[] = flow.anytime.map((i: FlowInput) => ({
+        id: i.id, kind: i.kind, title: i.title, done: i.done, skipped: i.kind === 'habit' && !!skipped[i.id], start: 0, end: lengthOf(i), state: i.done ? 'done' : 'later',
+        locked: false, icon: i.icon, color: i.color, priority: i.priority, difficulty: i.difficulty, deadline: i.deadline, due: i.due, anytime: true,
+    }));
     const current = items.find(i => i.state === 'now') ?? null;
     const next = items.find(i => i.state === 'next') ?? null;
     const tally = tallyDay(habits, done, skipped, tasks, date);
-    const listed = [...new Map(items.filter(i => i.kind === 'habit' || i.kind === 'task').map(i => [`${i.kind}:${i.id}`, i])).values()];
+    const listed = [...new Map([...items, ...anytime].filter(i => i.kind === 'habit' || i.kind === 'task').map(i => [`${i.kind}:${i.id}`, i])).values()];
     const listedTasks = listed.filter(i => i.kind === 'task');
     const { streak } = streakFrom(allHabits, allTasks, history, skips, date);
-    return { day: date, items, current, next, done: tally.done, total: tally.total, tasksDone: listedTasks.filter(i => i.done).length, tasksTotal: listedTasks.length, listedDone: listed.filter(i => i.done).length, listedTotal: listed.length, streak, signedIn: true, window };
+    return { day: date, items, anytime, current, next, done: tally.done, total: tally.total, tasksDone: listedTasks.filter(i => i.done).length, tasksTotal: listedTasks.length, listedDone: listed.filter(i => i.done).length, listedTotal: listed.length, streak, signedIn: true, window };
 }
 
 /**

@@ -124,9 +124,11 @@ function DashboardBody({ onNavigate }: DashboardProps) {
     try { await invoke(cmd, args); if (errorOwner.current === cmd) { errorOwner.current = ''; setError(''); } return true; }
     catch (e) { errorOwner.current = cmd; setError(String(e)); return false; }
   };
-  const open = today.items.filter(i => !i.done);
+  // Every habit and task of the day: on the line, then Anytime (no time of its own).
+  const all = [...today.items, ...(today.anytime ?? [])];
+  const open = all.filter(i => !i.done);
   const picked = open.find(i => itemKey(i.id, i.kind) === pickKey) ?? open.find(i => i === today.current || i === today.next) ?? open[0] ?? null;
-  const linked = running?.item_id ? today.items.find(i => itemKey(i.id, i.kind) === itemKey(running.item_id, running.item_kind)) ?? null : null;
+  const linked = running?.item_id ? all.find(i => itemKey(i.id, i.kind) === itemKey(running.item_id, running.item_kind)) ?? null : null;
   /** The item the card is on: the running session's, or the one picked for the next start. */
   const focusKey = running ? itemKey(running.item_id, running.item_kind) : picked && itemKey(picked.id, picked.kind);
   const start = async (item: TodayItem | null) => { await run('start_focus', { label: item?.title ?? 'Focus', minutes: FOCUS_MINUTES, itemId: item?.id ?? null, itemKind: item?.kind ?? null }); await loadSnap(); };
@@ -197,8 +199,8 @@ function DashboardBody({ onNavigate }: DashboardProps) {
         <Card className="db-timeline" title="Today's Timeline" action={<Segmented options={VIEWS} value={view} onChange={setView} />}>
           {view === 'Scheduled'
             ? planner ?? (!signedIn ? <SignIn text="Sign in to see your habits and tasks." onNavigate={onNavigate} />
-              : today.items.length === 0 ? <Empty>Nothing scheduled today.</Empty>
-              : <ol className="db-tl">{today.items.map(i => <ScheduledRow key={`${i.kind}:${i.id}:${i.start}`} item={i} />)}</ol>)
+              : all.length === 0 ? <Empty>Nothing scheduled today.</Empty>
+              : <ol className="db-tl">{all.map(i => <ScheduledRow key={`${i.kind}:${i.id}:${i.start}`} item={i} />)}</ol>)
             : <UsageList intervals={intervals} from={dayRange(day)[0]} to={dayRange(day)[1]} classes={classes} empty="No activity recorded today." />}
         </Card>
 
@@ -217,7 +219,7 @@ function ScheduledRow({ item: i }: { item: TodayItem }) {
   const icon: IconName = i.done ? 'checkmark-circle' : now ? 'play' : iconFor(i.icon, i.kind === 'task' ? 'checkmark-circle' : 'ellipse');
   return (
     <li className={`db-tl-row${now ? ' now' : ''}${i.done ? ' done' : ''}`}>
-      <span className="db-tl-time">{clock(i.start)}</span>
+      <span className="db-tl-time">{i.anytime ? 'Anytime' : clock(i.start)}</span>
       <span className="db-tl-rail" aria-hidden="true">{now && <i />}</span>
       <div className="db-tl-item">
         <span className="db-tl-icon"><AppIcon name={icon} size={18} filled={i.done || now} label={i.done ? 'Done' : undefined} /></span>

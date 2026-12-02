@@ -104,14 +104,15 @@ describe('Live Activity planning', () => {
         const exact = day.map(item => item.id === 'read' ? { ...item, fixed: true } : item).filter(item => item.id !== 'long');
         expect(activityPlan(exact, new Date(at(12, 30)), true)[0].nextTitle).toBe('Class');
     });
-    it('comes from the timeline, auto-placed things, meals and events included', () => {
+    it('comes from the timeline, meals and events included; what has no time is not on it', () => {
         const flow = flowDay([
             { id: 'meal:lunch', kind: 'meal', title: 'Lunch', start: 720, minutes: 30, done: false, fixed: true },
-            { id: 'read', kind: 'habit', title: 'Read', start: null, minutes: 20, done: false, notBefore: 599 },
+            { id: 'read', kind: 'habit', title: 'Read', start: 600, minutes: 20, done: false },
+            { id: 'someday', kind: 'task', title: 'Someday', start: null, minutes: 20, done: false },
         ], 600, { wake: 420, sleep: 1380 });
         const made = slotsFromFlow(flow, '2026-09-26');
         expect(made.map(slot => slot.key)).toEqual(['habit:read:2026-09-26', 'meal:meal:lunch:2026-09-26']);
-        // Made at 9:59: not from waking (7:00), from now (lib/dayFlow.ts).
+        // At its own time: nothing is placed for you (Auto-reschedule retired).
         expect(made[0].start).toBe(new Date(2026, 8, 26, 10, 0).getTime());
     });
 });

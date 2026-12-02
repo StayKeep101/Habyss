@@ -5,7 +5,7 @@ import type { Today, TodayItem } from '../today/today';
 import { PlannedList } from './PlannedList';
 
 const item = (id: string, over: Partial<TodayItem> = {}): TodayItem => ({ id, kind: 'task', title: id, done: false, skipped: false, start: 540, end: 630, state: 'later', locked: false, ...over });
-const day = (items: TodayItem[]): Today => ({ day: '2026-11-26', items, current: null, next: null, done: 0, total: 0, tasksDone: 0, tasksTotal: 0, listedDone: 0, listedTotal: 0, streak: 0, signedIn: true, window: { wake: 480, sleep: 1410 } });
+const day = (items: TodayItem[]): Today => ({ day: '2026-11-26', items, anytime: [], current: null, next: null, done: 0, total: 0, tasksDone: 0, tasksTotal: 0, listedDone: 0, listedTotal: 0, streak: 0, signedIn: true, window: { wake: 480, sleep: 1410 } });
 afterEach(cleanup);
 
 describe('PlannedList', () => {
@@ -17,6 +17,15 @@ describe('PlannedList', () => {
     expect(sections.map(s => s.getAttribute('aria-label'))).toEqual(['Tasks', 'Habits']);
     expect(within(sections[1]).getByText('Trade')).toBeTruthy();
     expect(screen.queryByText('lunch')).toBeNull();
+  });
+
+  it('lists what has no time (Anytime) too, but not at a minute read off the day line', () => {
+    const someday = item('Someday', { start: 0, end: 30, kind: 'habit' });
+    render(<PlannedList day={{ ...day(items), anytime: [someday] }} onToggle={() => {}} onSeeAll={() => {}} amountFor={() => null} />);
+    expect(within(screen.getAllByRole('region')[1]).getByText('Someday')).toBeTruthy();
+    cleanup();
+    render(<PlannedList day={{ ...day(items), anytime: [someday] }} at={545} onToggle={() => {}} onSeeAll={() => {}} amountFor={() => null} />);
+    expect(screen.queryByText('Someday')).toBeNull();
   });
 
   it('says Overdue in red, Today otherwise, with each task\'s length and due date', () => {

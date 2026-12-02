@@ -1,38 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { clockLabel, flowDay, GRACE, type DayFlow, type DayWindowMinutes, type FlowInput } from './dayFlow';
 
 /**
- * Echo, when the plan moves because something is taking longer than planned
- * (Settings → Notifications → Plan changes).
- *
- * The thing you are on is never moved: it stays yours however long it runs,
- * and what comes after waits. The app is not running when that happens, so
- * the message is worked out ahead: at the thing's end, plus a little grace,
- * the day is laid out as it would be then, still on it, and the notification
- * says what that pushed back. Finishing it, or anything else changing the
- * plan, replaces the notification.
+ * Echo, when the plan moved because something was taking longer than planned. Retired: the day is a plain
+ * calendar and nothing on it moves (Auto-reschedule retired 2026-12-02), so there is never a move to tell.
+ * Kept so a notification booked by an older version is cleared (schedulePlanAlert(null)).
  */
 export interface PlanAlert { at: number; body: string }
-
-export function planAlert(items: FlowInput[], flow: DayFlow, now: number, window: DayWindowMinutes): PlanAlert | null {
-    const open = (item: { done: boolean; fixed?: boolean }) => !item.done && !item.fixed;
-    const target = flow.current && open(flow.current) ? flow.current : flow.timeline.find(item => open(item) && item.start >= now);
-    if (!target) return null;
-    const at = target.end + GRACE;
-    if (at >= 24 * 60) return null;
-    // By then it will have been started, and holds its place as it runs on (rule 2 of today's line).
-    const then = items.map(item => (item.id === target.id && !item.locked ? { ...item, kept: { start: target.start, end: at + 1 } } : item));
-    const later = flowDay(then, at, window);
-    const running = `${target.title} is taking longer than planned`;
-    for (const before of flow.timeline) {
-        if (before.id === target.id || !open(before) || before.locked || before.start < target.start) continue;
-        const after = later.timeline.find(item => item.id === before.id);
-        if (!after) return { at, body: `${running}, so there's no room left for ${before.title} before bedtime.` };
-        if (after.cutFrom && after.end - after.start < before.end - before.start) return { at, body: `${running}, so ${before.title} is cut to ${after.end - after.start} min to fit before bedtime.` };
-        if (after.start > before.start) return { at, body: `${running}, so ${before.title} now starts at ${clockLabel(after.start)}.` };
-    }
-    return null;
-}
 
 const ID = 'habyss-plan-moved';
 const SETTING = 'notif_plan_changes';

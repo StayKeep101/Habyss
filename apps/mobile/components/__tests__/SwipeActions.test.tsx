@@ -12,7 +12,7 @@ jest.mock('@/components/ui/SwipeRow', () => ({
 }));
 jest.mock('@/context/ThemeContext', () => ({ useTheme: () => ({ theme: 'dark' }) }));
 jest.mock('@/context/AccentContext', () => ({ useAccent: () => ({ accent: '#6B8AF5', primary: '#6B8AF5' }), useAccentGradient: () => ({ primary: '#6B8AF5', foreground: '#6B8AF5', buttonColors: ['#6B8AF5', '#6B8AF5'] }) }));
-jest.mock('@/context/AppSettingsContext', () => ({ useAutoReschedule: () => true }));
+jest.mock('@/context/AppSettingsContext', () => ({}));
 jest.mock('@/hooks/useHaptics', () => ({ useHaptics: () => new Proxy({}, { get: () => jest.fn() }) }));
 
 const lefts = () => { const left = given[given.length - 1]?.left; return left ? (Array.isArray(left) ? left : [left]) : []; };
