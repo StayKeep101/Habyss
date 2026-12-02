@@ -143,6 +143,7 @@ jest.mock('@expo/ui', () => {
     Button: ({ label, children, onPress, disabled }) => h(Pressable, { accessibilityRole: 'button', onPress, disabled },
       label ? h(Text, null, label) : children),
     Text: ({ children }) => h(Text, null, children),
+    Slider: () => h(View, { testID: 'native-slider' }),
     // A menu picker: each choice a button (radio), the chosen one selected.
     Picker: Object.assign(({ selectedValue, onValueChange, children }) => h(View, { accessibilityRole: 'radiogroup' },
       require('react').Children.toArray(children).map(child => h(Pressable, {

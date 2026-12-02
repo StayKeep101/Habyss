@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Host, Slider as NativeSlider } from '@expo/ui';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -97,6 +98,23 @@ export function StepSlider<T extends number>({ label, values, value, onChange, s
                     </>
                 )}
             </View>
+            {Platform.OS === 'ios' ? (
+                // On iPhone the track is the system's slider (SwiftUI, through @expo/ui), moving a step at a time; the
+                // name and the value in words stay ours, and VoiceOver still says "7 days", not a percentage.
+                <View style={styles.area}
+                    accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: say(value) }}
+                    accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+                    onAccessibilityAction={event => {
+                        const at = index + (event.nativeEvent.actionName === 'increment' ? 1 : -1);
+                        if (at >= 0 && at < count) choose(at);
+                    }}>
+                    <Host matchContents={{ vertical: true }}>
+                        <NativeSlider value={index} min={0} max={Math.max(1, count - 1)} step={1}
+                            onValueChange={next => choose(Math.min(count - 1, Math.max(0, Math.round(next))))}
+                            modifiers={[(require('@expo/ui/swift-ui/modifiers') as typeof import('@expo/ui/swift-ui/modifiers')).tint(buttonColors[1])]} />
+                    </Host>
+                </View>
+            ) : (
             <GestureDetector gesture={pan}>
                 <View onLayout={onLayout} style={styles.area}
                     accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: say(value) }}
@@ -121,6 +139,7 @@ export function StepSlider<T extends number>({ label, values, value, onChange, s
                     </Animated.View>
                 </View>
             </GestureDetector>
+            )}
         </View>
     );
 }
