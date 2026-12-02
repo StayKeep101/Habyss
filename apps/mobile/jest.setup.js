@@ -143,6 +143,24 @@ jest.mock('@expo/ui', () => {
     Button: ({ label, children, onPress, disabled }) => h(Pressable, { accessibilityRole: 'button', onPress, disabled },
       label ? h(Text, null, label) : children),
     Text: ({ children }) => h(Text, null, children),
+    // A menu picker: each choice a button (radio), the chosen one selected.
+    Picker: Object.assign(({ selectedValue, onValueChange, children }) => h(View, { accessibilityRole: 'radiogroup' },
+      require('react').Children.toArray(children).map(child => h(Pressable, {
+        key: String(child.props.value), accessibilityRole: 'radio', accessibilityState: { selected: child.props.value === selectedValue },
+        accessibilityLabel: child.props.label, onPress: () => onValueChange && onValueChange(child.props.value),
+      }, h(Text, null, child.props.label)))), { Item: () => null }),
   };
+});
+jest.mock('@expo/ui/community/segmented-control', () => {
+  const key = 'create' + 'Element';
+  const h = require('react')[key];
+  const { View, Pressable, Text } = require('react-native');
+  // Each segment a radio, so a test presses one by its name and reads which is on.
+  const SegmentedControl = ({ values = [], selectedIndex, onChange }) => h(View, { accessibilityRole: 'radiogroup' },
+    values.map((value, index) => h(Pressable, {
+      key: value, accessibilityRole: 'radio', accessibilityState: { selected: index === selectedIndex }, accessibilityLabel: value,
+      onPress: () => onChange && onChange({ nativeEvent: { selectedSegmentIndex: index, value } }),
+    }, h(Text, null, value))));
+  return { SegmentedControl, default: SegmentedControl };
 });
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_target, name) => (...args) => ({ modifier: String(name), args }) }));

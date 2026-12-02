@@ -18,6 +18,7 @@
  *
  * Controls
  *   AppButton, HoldButton (hold to mean it: fills, buzz builds, lands with a thud), IconButton, AppTextField, ChoiceRow, ChipPicker, Toggle,
+ *   Segmented (two to four short choices: the system's segmented control), MenuPicker (one of many: the system's pop-up menu),
  *   StepSlider (a value chosen by sliding: gradient fill, snaps you feel, VoiceOver adjustable),
  *   TimeRow, Wheel, TimeWheels (a clock time on wheels), DateWheels (a date on wheels), ViewSwitcher, IconToggle (a header's two-way switch), Ornament (the hourglass's line ✦ line, as a divider), PageDots (pages you swipe between), SwipeRow, TypingPlaceholder,
  *   MorphMenu (a ⋯ button that grows into its own menu), MicButton (talk instead of typing),
@@ -137,3 +138,6 @@ export { CoachLayer } from './CoachMarks';
 export { Confetti } from './Confetti';
 export { ShardIcon } from './ShardIcon';
 export { IrisFade } from './IrisFade';
+
+export { Segmented, type SegmentedOption } from './Segmented';
+export { MenuPicker } from './MenuPicker';

@@ -1,7 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { useAccentGradient } from '@/context/AccentContext';
-import { textOn } from '@/theme/tokens';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { Colors } from '@/theme/colors';
 import { FontFamily, Spacing, UIStyles } from '@/theme/designSystem';
@@ -10,8 +8,9 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { IconTile } from './IconTile';
 import { VoidCard } from './VoidCard';
 import { AppSwitch } from './AppSwitch';
+import { Segmented } from './Segmented';
+import { MenuPicker } from './MenuPicker';
 import { useInSheet } from './inSheet';
-import { MatteSurface } from './MatteSurface';
 import { matchesSearch } from '@/lib/settingsSearch';
 import { useUISound } from '@/hooks/useUISound';
 
@@ -96,27 +95,18 @@ export function SettingsRow({ icon, color, label, value, onPress, toggle, onTogg
     const colors = Colors[theme] ?? Colors.abyss;
     const { selectionFeedback } = useHaptics();
     const sound = useUISound('select');
-    // A chosen option wears the colour the user picked for the app.
-    const { primary: accentFill } = useAccentGradient();
     const isSwitch = toggle !== undefined;
-    const pills = choices ? (
-        <View style={styles.choices}>
-            {choices.map(choice => {
-                const on = choice.id === chosen;
-                return (
-                    <Pressable key={choice.id} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${label}: ${choice.label}`}
-                        onPress={() => { if (!on) { selectionFeedback(); sound(); onChoose?.(choice.id); } }}>
-                        <MatteSurface radius={999} level="control" elevation="none" tint={on ? accentFill : undefined} style={styles.choice}>
-                            <Text style={[styles.choiceText, { color: on ? textOn(accentFill) : colors.textSecondary }]}>{choice.label}</Text>
-                        </MatteSurface>
-                    </Pressable>
-                );
-            })}
-        </View>
-    ) : null;
-    // Two choices sit beside the name; more would squeeze it out, so they get
-    // their own line under it.
-    const stacked = !!choices && choices.length > 2;
+    // A few short choices: the system's segmented control. Many, or long names: the system's pop-up menu.
+    const asMenu = !!choices && (choices.length > 4 || choices.some(choice => choice.label.length > 12));
+    // Beside the name when they fit there (each segment as wide as its word); else on their own line under it.
+    const segmentsWidth = choices ? choices.reduce((sum, choice) => sum + Math.max(56, choice.label.length * 9 + 28), 0) : 0;
+    const stacked = !!choices && !asMenu && segmentsWidth > 200;
+    const pills = !choices ? null : asMenu ? (
+        <MenuPicker options={choices} value={chosen} onChange={id => onChoose?.(id)} />
+    ) : (
+        <Segmented options={choices} value={chosen} onChange={id => onChoose?.(id)} 
+            style={stacked ? styles.segmentedWide : { width: segmentsWidth }} />
+    );
     if (stacked) {
         return (
             <View style={[styles.stack, disabled && styles.disabled]}>
@@ -182,10 +172,8 @@ const styles = StyleSheet.create({
     disabled: { opacity: 0.5 },
     label: { flex: 1, fontSize: 15, fontFamily: FontFamily.medium },
     value: { maxWidth: '45%', fontSize: 14, fontFamily: FontFamily.regular },
-    choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
     stack: { gap: 10, paddingVertical: 12 },
     stackHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     stackChoices: { paddingLeft: 42 },
-    choice: { minWidth: 40, paddingHorizontal: 12, paddingVertical: 6, alignItems: 'center' },
-    choiceText: { fontSize: 13, fontFamily: FontFamily.medium },
+    segmentedWide: { alignSelf: 'stretch' },
 });
