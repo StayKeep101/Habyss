@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
-import {View, TouchableOpacity, StyleSheet} from 'react-native';
+import {View, TouchableOpacity, StyleSheet, Platform} from 'react-native';
 import { mixHex, readableAccent } from '@/lib/colorContrast';
 import { textOn } from '@/theme/tokens';
 import { MatteSurface } from '@/components/ui/MatteSurface';
+import { GlassSurface } from '@/components/ui/GlassSurface';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppIcon as Ionicons } from '@/components/ui/AppIcon';
 import Animated, { Easing, useAnimatedStyle, withTiming, useSharedValue, interpolate, runOnJS, runOnUI } from 'react-native-reanimated';
@@ -11,6 +12,10 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { DURATION, EASE, FOCUS_ENTRY, timingFor } from '@/theme/motion';
 
 const DOCK_CLEAR = FOCUS_ENTRY.approach / FOCUS_ENTRY.leave;
+/** Liquid Glass on this phone (iOS 26+): the dock is drawn in it; the matte dock elsewhere (components/ui/GlassSurface.tsx). */
+const GLASS = Platform.OS === 'ios' && (() => {
+    try { return (require('expo-glass-effect') as typeof import('expo-glass-effect')).isLiquidGlassAvailable(); } catch { return false; }
+})();
 import { Colors } from '@/theme/colors';
 import { Spacing } from '@/theme/designSystem';
 import { useTheme } from '@/context/ThemeContext';
@@ -393,6 +398,11 @@ export const GlassDock = ({ state, descriptors, navigation }: any) => {
                 ]}
             >
                 <Animated.View style={[StyleSheet.absoluteFill, plusLayer]}>
+                    {GLASS ? (
+                        <GlassSurface radius={floatingButtonSize / 2} tint={orbColors[0]} style={styles.orbGlass}>
+                            <Ionicons name={plusTab === 'settings' ? 'search' : 'add'} size={isCompactWidth ? 28 : 32} color={orbInk} />
+                        </GlassSurface>
+                    ) : (
                     <LinearGradient
                         colors={orbColors}
                         start={{ x: 0, y: 0 }}
@@ -401,6 +411,7 @@ export const GlassDock = ({ state, descriptors, navigation }: any) => {
                     >
                         <Ionicons name={plusTab === 'settings' ? 'search' : 'add'} size={isCompactWidth ? 28 : 32} color={orbInk} />
                     </LinearGradient>
+                    )}
                 </Animated.View>
                 <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, removeLayer]}>
                     <MatteSurface radius={floatingButtonSize / 2} elevation="floating" edge={dockEdge} hairline style={StyleSheet.absoluteFill}>
@@ -426,9 +437,9 @@ export const GlassDock = ({ state, descriptors, navigation }: any) => {
     if (railed) {
         return (
             <View style={[styles.rail, { width: RAIL_WIDTH, backgroundColor: palette.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-                <MatteSurface radius={tabBarHeight / 2} elevation="floating" edge={dockEdge} hairline style={[styles.railPill, { width: tabBarHeight }]}>
+                <GlassSurface radius={tabBarHeight / 2} style={[styles.railPill, { width: tabBarHeight }]}>
                     {tabs}
-                </MatteSurface>
+                </GlassSurface>
                 {orb}
             </View>
         );
@@ -461,7 +472,7 @@ export const GlassDock = ({ state, descriptors, navigation }: any) => {
                 its full width, so the + never moves when it gathers into the Roadmap disc. */}
             <View style={{ width: pillWidth, height: tabBarHeight }}>
             <Animated.View style={[styles.pillBox, pillBox]}>
-            <MatteSurface radius={tabBarHeight / 2} elevation="floating" edge={dockEdge} hairline style={styles.fill}>
+            <GlassSurface radius={tabBarHeight / 2} style={styles.fill}>
                 <View style={[styles.clip, { borderRadius: tabBarHeight / 2 }]}>
                     <Animated.View pointerEvents={merged ? 'none' : 'auto'} accessibilityElementsHidden={merged} importantForAccessibility={merged ? 'no-hide-descendants' : 'auto'}
                         style={[styles.tabsRow, { width: pillWidth, paddingHorizontal: isCompactWidth ? 12 : 16 }, tabsFade]}>
@@ -484,7 +495,7 @@ export const GlassDock = ({ state, descriptors, navigation }: any) => {
                         </Animated.View>
                     </GestureDetector>
                 </View>
-            </MatteSurface>
+            </GlassSurface>
             </Animated.View>
             </View>
 
@@ -567,6 +578,7 @@ const styles = StyleSheet.create({
         shadowRadius: 10,
         elevation: 8,
     },
+    orbGlass: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     orbCenter: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
     orbGradient: {
         flex: 1,

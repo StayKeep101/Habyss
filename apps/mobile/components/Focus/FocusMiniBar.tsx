@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown, ReduceMotion } from 'react-native-reanimated';
 import { router } from 'expo-router';
-import { MatteSurface } from '@/components/ui/MatteSurface';
+import { GlassSurface } from '@/components/ui/GlassSurface';
 import { ProgressRing } from '@/components/ui/ProgressRing';
 import { useTokens } from '@/hooks/useTokens';
 import { useHaptics } from '@/hooks/useHaptics';
@@ -149,7 +149,8 @@ function SessionBar({ docked, bare }: { docked: boolean; bare: boolean }) {
 /** The bar's own matte pill, or, in the system accessory (which is glass already), nothing but its layout. */
 function Surface({ bare, radius, style, children }: { bare: boolean; radius: number; style: React.ComponentProps<typeof View>['style']; children: React.ReactNode }) {
     if (bare) return <View style={style}>{children}</View>;
-    return <MatteSurface radius={radius} elevation="floating" style={style}>{children}</MatteSurface>;
+    // Glass over the page where the phone has it, like the dock under it; the matte pill elsewhere.
+    return <GlassSurface radius={radius} style={style}>{children}</GlassSurface>;
 }
 
 /** How much room the bar takes over the tab bar, for pages to clear it (hooks/useResponsiveLayout). */
