@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import Svg from 'react-native-svg';
 import {
     AnimatedFill, AppButton, AppIcon, AppTextField, Badge, ChartCard, CheckPop, ChipPicker, CountUp, Divider, EmptyState,
@@ -12,7 +12,7 @@ import {
 } from '@/components/ui';
 import { BottomFade } from '@/components/ui/BottomFade';
 import { useSharedValue } from 'react-native-reanimated';
-import { CatalogSection, Specimen, Swatch, Variant } from '@/components/Catalog/Specimen';
+import { CatalogSection, CatalogShow, Specimen, Swatch, Variant } from '@/components/Catalog/Specimen';
 import { useTokens } from '@/hooks/useTokens';
 import type { TypeToken } from '@/theme/tokens';
 import type { ChartPoint } from '@/components/ui/ProgressChart';
@@ -36,6 +36,9 @@ const SAMPLE_SERIES: ChartPoint[] = Array.from({ length: 14 }, (_, index) => ({
  * changes with it.
  */
 export default function UICatalog() {
+    // ?show=51,52: only those pieces, to look at them without scrolling (components/Catalog/Specimen.tsx).
+    const { show } = useLocalSearchParams<{ show?: string }>();
+    const shownOnly = show ? show.split(',').map(Number).filter(Number.isFinite) : null;
     const t = useTokens();
     const [on, setOn] = useState(true);
     const [segment, setSegment] = useState<'day' | 'week' | 'month'>('week');
@@ -77,6 +80,7 @@ export default function UICatalog() {
     ] as const;
 
     return (
+        <CatalogShow.Provider value={shownOnly}>
         <SheetScreen title="UI catalogue" onBack={() => router.back()}>
             <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
                 <View style={styles.intro}>
@@ -572,5 +576,6 @@ export default function UICatalog() {
                 </View>
             </VoidSheet>
         </SheetScreen>
+        </CatalogShow.Provider>
     );
 }

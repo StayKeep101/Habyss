@@ -164,3 +164,12 @@ jest.mock('@expo/ui/community/segmented-control', () => {
   return { SegmentedControl, default: SegmentedControl };
 });
 jest.mock('@expo/ui/swift-ui/modifiers', () => new Proxy({}, { get: (_target, name) => (...args) => ({ modifier: String(name), args }) }));
+
+jest.mock('@expo/ui/community/datetime-picker', () => {
+  const key = 'create' + 'Element';
+  const h = require('react')[key];
+  const { View } = require('react-native');
+  // The native date and time wheels: a plain view a test can find, holding the value it shows.
+  const DateTimePicker = ({ testID, value, mode }) => h(View, { testID, accessibilityLabel: `${mode} picker`, accessibilityValue: { text: String(value) } });
+  return { DateTimePicker, default: DateTimePicker };
+});

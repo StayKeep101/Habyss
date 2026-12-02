@@ -1,7 +1,10 @@
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 import { View } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import { useTokens } from '@/hooks/useTokens';
+
+/** Only these entries are shown (habyss://ui-catalog?show=51,52), to look at a few pieces without scrolling to them. */
+export const CatalogShow = createContext<number[] | null>(null);
 
 /**
  * One numbered entry in the UI catalogue: its number, its name, the file it
@@ -16,6 +19,8 @@ export function Specimen({ number, name, file, note, children }: {
     children: React.ReactNode;
 }) {
     const t = useTokens();
+    const show = useContext(CatalogShow);
+    if (show && !show.includes(number)) return null;
     return (
         <View style={{ gap: t.space.md, paddingVertical: t.space.lg, borderTopWidth: 1, borderTopColor: t.color.border }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space.sm }}>
@@ -47,6 +52,8 @@ export function Variant({ letter, label, children }: { letter: string; label: st
 /** A section heading between groups of specimens. */
 export function CatalogSection({ title, description }: { title: string; description: string }) {
     const t = useTokens();
+    // Showing a few pieces only (?show=…): no section headings between them.
+    if (useContext(CatalogShow)) return null;
     return (
         <View style={{ gap: t.space.xs, paddingTop: t.space['2xl'], paddingBottom: t.space.sm }}>
             <Text variant="title">{title}</Text>
