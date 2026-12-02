@@ -11,6 +11,8 @@ import { useFocusStatus, useStatusBroadcast } from '@/hooks/useStatusBroadcast';
 import { READABLE_WIDTH, useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { useEffect } from 'react';
 import { loadRoadmapFilter } from '@/lib/roadmapFilter';
+import { NATIVE_DOCK } from '@/lib/nativeDock';
+import { NativeTabLayout } from '@/components/TabBar/NativeTabLayout';
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
@@ -31,6 +33,9 @@ export default function TabLayout() {
   const { railed } = useResponsiveLayout();
   // Read before the Roadmap is opened, so it opens in your view straight away.
   useEffect(() => { void loadRoadmapFilter(); }, []);
+
+  // Preview: the system tab bar (lib/nativeDock.ts). Same tabs, same pop-up after a tick.
+  if (NATIVE_DOCK) return (<><NativeTabLayout /><HabitThoughtPopup /></>);
 
   return (
     <>
@@ -69,6 +74,8 @@ export default function TabLayout() {
           title: "Community"
         }}
       />
+      {/* The system tab bar's + (NativeTabLayout.tsx); never a tab of the custom dock. */}
+      <Tabs.Screen name="create" options={{ href: null }} />
     </Tabs>
     {/* After a tick: how did it go? (kept with the habit, read back on its page) */}
     <HabitThoughtPopup />

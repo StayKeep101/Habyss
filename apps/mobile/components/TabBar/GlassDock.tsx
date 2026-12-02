@@ -21,7 +21,7 @@ import { emit, on } from '@/lib/appEvents';
 import { getTour, registerTarget } from '@/lib/coachMarks';
 import { PLUS_ACTIONS, currentPlus, loadPlus, plusTabOf, runPlus, subscribePlus } from '@/lib/plusActions';
 import { AppState } from 'react-native';
-import { FriendsService } from '@/lib/friendsService';
+import { useUnreadSocial } from '@/hooks/useUnreadSocial';
 import { getRemoveDrag, setOrbRect, subscribeRemoveDrag, type RemoveDrag } from '@/lib/dragBridge';
 import { VoiceOrb } from './VoiceOrb';
 
@@ -161,26 +161,8 @@ export const GlassDock = ({ state, descriptors, navigation }: any) => {
     const removeLayer = useAnimatedStyle(() => ({ opacity: morph.value, transform: [{ scale: interpolate(morph.value, [0, 1], [0.6, 1]) }] }));
     const removeFill = useAnimatedStyle(() => ({ opacity: hover.value }));
 
-    /**
-     * Whether anything is waiting, for the dot on Community.
-     *
-     * Read here rather than passed down: the dock is the one component that is
-     * on screen whatever anybody is doing, which makes it the only place a
-     * notice can appear the moment it arrives.
-     */
-    const [unread, setUnread] = React.useState(0);
-    React.useEffect(() => {
-        let alive = true;
-        const check = () => {
-            FriendsService.unreadCount()
-                .then(count => { if (alive) setUnread(count); })
-                .catch(() => undefined);
-        };
-        check();
-        const stop = on('social_state_updated', check);
-        const app = AppState.addEventListener('change', state => { if (state === 'active') check(); });
-        return () => { alive = false; stop.remove(); app.remove(); };
-    }, []);
+    // Whether anything is waiting, for the dot on Community (one reading, shared with the system tab bar).
+    const unread = useUnreadSocial();
 
     const current = state.routes[state.index]?.name;
     const [barShown, setBarShown] = React.useState(false);
@@ -239,7 +221,9 @@ export const GlassDock = ({ state, descriptors, navigation }: any) => {
         .onTouchesCancelled((_event, manager) => { 'worklet'; manager.fail(); runOnJS(settleSoon)(); });
     // A tab switched on touch down: its press, when the finger lifts, is already done.
     const switchedOnDown = React.useRef<string | null>(null);
-    const tabs = state.routes.map((route: any, index: number) => {
+    // 'create' is the system tab bar's + (NativeTabLayout.tsx), a route only so it can be a tab there; never a tab here.
+    const tabs = state.routes.filter((route: any) => route.name !== 'create').map((route: any) => {
+                        const index = state.routes.indexOf(route);
                         const { options } = descriptors[route.key];
                         const isFocused = state.index === index;
 

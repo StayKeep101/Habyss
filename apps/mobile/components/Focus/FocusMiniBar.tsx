@@ -22,9 +22,11 @@ import { FontFamily } from '@/theme/designSystem';
  * into Focus on it. No pause: time does not pause. Gone only when the day has
  * nothing left.
  */
-export function FocusMiniBar({ docked = false, onShown }: {
+export function FocusMiniBar({ docked = false, bare = false, onShown }: {
     /** Inside the dock's row (Roadmap): fills the row's height, with a smaller clock for the narrower room. */
     docked?: boolean;
+    /** In the system tab bar's accessory (components/TabBar/NativeTabLayout.tsx): iOS draws the glass, so no surface of its own. */
+    bare?: boolean;
     /** Says whether there is a bar at all, so the dock only makes room for one that is there. */
     onShown?: (shown: boolean) => void;
 } = {}) {
@@ -33,9 +35,9 @@ export function FocusMiniBar({ docked = false, onShown }: {
     const session = !!focus.activeHabitId && (focus.isRunning || focus.isPaused);
     const shown = session || !!step;
     useEffect(() => { onShown?.(shown); }, [shown, onShown]);
-    if (session) return <SessionBar docked={docked} />;
+    if (session) return <SessionBar docked={docked} bare={bare} />;
     if (!step) return null;
-    return <StepBar step={step} docked={docked} />;
+    return <StepBar step={step} docked={docked} bare={bare} />;
 }
 
 /**
@@ -55,7 +57,7 @@ function useMinute() {
     return date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60;
 }
 
-function StepBar({ step, docked }: { step: NonNullable<ReturnType<typeof useNowStep>>; docked: boolean }) {
+function StepBar({ step, docked, bare }: { step: NonNullable<ReturnType<typeof useNowStep>>; docked: boolean; bare: boolean }) {
     const t = useTokens();
     const { selectionFeedback } = useHaptics();
     const minute = useMinute();
@@ -94,7 +96,7 @@ function StepBar({ step, docked }: { step: NonNullable<ReturnType<typeof useNowS
     };
     return (
         <Animated.View entering={FadeInDown.duration(240).reduceMotion(ReduceMotion.System)} exiting={FadeOutDown.duration(180).reduceMotion(ReduceMotion.System)} style={docked ? styles.fill : null}>
-            <MatteSurface radius={t.radius.full} elevation="floating" style={[styles.bar, docked ? styles.fill : null]}>
+            <Surface bare={bare} radius={t.radius.full} style={[styles.bar, docked || bare ? styles.fill : null]}>
                 <Pressable onPress={open} disabled={!acts} style={styles.main} accessibilityRole={acts ? 'button' : 'text'}
                     accessibilityLabel={spoken}>
                     <ProgressRing progress={ringStep(progress)} size="sm" />
@@ -105,12 +107,12 @@ function StepBar({ step, docked }: { step: NonNullable<ReturnType<typeof useNowS
                     {/* Time left while it is on; time until it starts while it is next. */}
                     {on || ahead || asleep ? <Text style={[styles.clock, docked ? styles.clockDocked : null, { color: t.color.textPrimary }]}>{clockOf(asleep ? toWake : on ? item.end - minute : item.start - minute)}</Text> : null}
                 </Pressable>
-            </MatteSurface>
+            </Surface>
         </Animated.View>
     );
 }
 
-function SessionBar({ docked }: { docked: boolean }) {
+function SessionBar({ docked, bare }: { docked: boolean; bare: boolean }) {
     const t = useTokens();
     const { selectionFeedback } = useHaptics();
     const focus = useFocusSession();
@@ -129,7 +131,7 @@ function SessionBar({ docked }: { docked: boolean }) {
     };
     return (
         <Animated.View entering={FadeInDown.duration(240).reduceMotion(ReduceMotion.System)} exiting={FadeOutDown.duration(180).reduceMotion(ReduceMotion.System)} style={docked ? styles.fill : null}>
-            <MatteSurface radius={t.radius.full} elevation="floating" style={[styles.bar, docked ? styles.fill : null]}>
+            <Surface bare={bare} radius={t.radius.full} style={[styles.bar, docked || bare ? styles.fill : null]}>
                 <Pressable onPress={open} style={styles.main} accessibilityRole="button"
                     accessibilityLabel={`Focusing on ${name}, ${clock} ${stopwatch ? 'so far' : 'left'}. Open focus`}>
                     <ProgressRing progress={ringStep(progress)} size="sm" />
@@ -139,9 +141,15 @@ function SessionBar({ docked }: { docked: boolean }) {
                     </View>
                     <Text style={[styles.clock, docked ? styles.clockDocked : null, { color: t.color.textPrimary }]}>{clock}</Text>
                 </Pressable>
-            </MatteSurface>
+            </Surface>
         </Animated.View>
     );
+}
+
+/** The bar's own matte pill, or, in the system accessory (which is glass already), nothing but its layout. */
+function Surface({ bare, radius, style, children }: { bare: boolean; radius: number; style: React.ComponentProps<typeof View>['style']; children: React.ReactNode }) {
+    if (bare) return <View style={style}>{children}</View>;
+    return <MatteSurface radius={radius} elevation="floating" style={style}>{children}</MatteSurface>;
 }
 
 /** How much room the bar takes over the tab bar, for pages to clear it (hooks/useResponsiveLayout). */
